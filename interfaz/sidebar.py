@@ -35,6 +35,66 @@ def _item_nav(nombre_icono, texto, on_click, activo=False, deshabilitado=False, 
     )
 
 
+def _item_nav_hijo(nombre_icono, texto, on_click, activo=False):
+    """Item de submenú, indentado bajo su grupo padre (ver `_grupo_nav`)."""
+    return ft.Container(
+        content=ft.Row(
+            controls=[
+                icono(nombre_icono, size=18, color=tema.SIDEBAR_TEXTO if activo else tema.SIDEBAR_TEXTO_SUAVE),
+                ft.Text(
+                    texto,
+                    size=15,
+                    weight=ft.FontWeight.BOLD if activo else ft.FontWeight.NORMAL,
+                    color=tema.SIDEBAR_TEXTO if activo else tema.SIDEBAR_TEXTO_SUAVE,
+                ),
+            ],
+            spacing=10,
+        ),
+        bgcolor=tema.PRIMARIO if activo else None,
+        border_radius=0,
+        padding=ft.Padding.only(left=38, top=10, right=14, bottom=10),
+        ink=True,
+        on_click=on_click,
+    )
+
+
+def _grupo_nav(nombre_icono, texto, on_click_encabezado, hijos, expandido):
+    """Item de menú expandible: un encabezado y una lista de hijos
+    (métodos del mismo módulo) que se muestran solo si `expandido` es True.
+
+    El encabezado se marca "activo" cuando el grupo está expandido, ya que
+    eso significa que uno de sus hijos es la vista actual.
+    """
+    flecha = iconos.EXPANDIR_ABAJO if expandido else iconos.EXPANDIR_DERECHA
+
+    encabezado = ft.Container(
+        content=ft.Row(
+            controls=[
+                icono(nombre_icono, size=22, color=tema.SIDEBAR_TEXTO if expandido else tema.SIDEBAR_TEXTO_SUAVE),
+                ft.Text(
+                    texto,
+                    size=17,
+                    weight=ft.FontWeight.BOLD if expandido else ft.FontWeight.NORMAL,
+                    color=tema.SIDEBAR_TEXTO if expandido else tema.SIDEBAR_TEXTO_SUAVE,
+                    expand=True,
+                ),
+                icono(flecha, size=16, color=tema.SIDEBAR_TEXTO_SUAVE),
+            ],
+            spacing=12,
+        ),
+        border_radius=0,
+        padding=ft.Padding.symmetric(vertical=12, horizontal=14),
+        ink=True,
+        on_click=on_click_encabezado,
+    )
+
+    controles_grupo = [encabezado]
+    if expandido:
+        controles_grupo.extend(hijos)
+
+    return ft.Column(controls=controles_grupo, spacing=2)
+
+
 def _tarjeta_proyecto():
     integrantes = ft.Column(
         controls=[
@@ -76,7 +136,7 @@ def _tarjeta_proyecto():
     )
 
 
-def build_sidebar(activo, on_inicio, on_pnl, on_informacion):
+def build_sidebar(activo, on_inicio, on_pnl, on_newton, on_informacion):
     logo = ft.Row(
         controls=[
             icono(iconos.LOGO, size=34, color=tema.PRIMARIO),
@@ -91,10 +151,20 @@ def build_sidebar(activo, on_inicio, on_pnl, on_informacion):
         spacing=12,
     )
 
+    grupo_pnl_expandido = activo in ("pnl", "newton")
+
     navegacion = ft.Column(
         controls=[
             _item_nav(iconos.INICIO, "Inicio", on_inicio, activo=activo == "inicio"),
-            _item_nav(iconos.PNL, "f(x)  PNL", on_pnl, activo=activo == "pnl"),
+            _grupo_nav(
+                iconos.PNL, "f(x)  PNL",
+                on_click_encabezado=on_pnl,
+                expandido=grupo_pnl_expandido,
+                hijos=[
+                    _item_nav_hijo(iconos.CLASIFICACION, "Criterio 2ª derivada", on_pnl, activo=activo == "pnl"),
+                    _item_nav_hijo(iconos.NEWTON, "Newton-Raphson", on_newton, activo=activo == "newton"),
+                ],
+            ),
             _item_nav(iconos.DINAMICA, "Dinámica", None, deshabilitado=True, etiqueta="Próximamente"),
             _item_nav(iconos.INFORMACION, "Información", on_informacion, activo=activo == "informacion"),
         ],

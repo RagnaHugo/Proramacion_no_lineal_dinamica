@@ -8,6 +8,7 @@ propio .svg en recursos/iconos manteniendo el nombre del archivo.
 
 INICIO = "house"
 PNL = "sigma"
+NEWTON = "target"
 DINAMICA = "workflow"
 INFORMACION = "info"
 LOGO = "chart-line"
@@ -16,3 +17,5 @@ RESOLVER = "play"
 LIMPIAR = "eraser"
 RESULTADO = "trophy"
 CLASIFICACION = "circle-check"
+EXPANDIR_ABAJO = "chevron-down"
+EXPANDIR_DERECHA = "chevron-right"

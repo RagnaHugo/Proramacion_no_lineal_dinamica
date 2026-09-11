@@ -10,6 +10,7 @@ import libreria_grafica_hugo as ft
 from .componentes import envoltura_contenido
 from .informacion_view import build_informacion_view
 from .inicio_view import build_inicio_view
+from .newton_view import build_newton_view
 from .pnl_view import build_pnl_view
 from .sidebar import build_sidebar
 
@@ -25,11 +26,14 @@ def build_shell(page: ft.Page, activo="inicio"):
         activo,
         on_inicio=navegar_a("inicio"),
         on_pnl=navegar_a("pnl"),
+        on_newton=navegar_a("newton"),
         on_informacion=navegar_a("informacion"),
     )
 
     if activo == "pnl":
         controles = build_pnl_view(page)
+    elif activo == "newton":
+        controles = build_newton_view(page)
     elif activo == "informacion":
         controles = build_informacion_view()
     else:

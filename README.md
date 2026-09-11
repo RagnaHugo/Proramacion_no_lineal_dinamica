@@ -58,15 +58,18 @@ tardar unos segundos en abrir la ventana.
 main.py                    # punto de entrada
 logica/                    # matemática pura (sin nada de interfaz)
   parser.py                #   interpreta el texto de la función
-  pnl.py                    #   deriva, resuelve, clasifica
+  graficador.py             #   grafica una función como imagen (compartido por los métodos)
   formula.py                 #   tipografía matemática (LaTeX -> imagen)
+  metodos/                  #   un archivo por método, cada uno con su función resolver(...)
+    criterio_segunda_derivada.py  #   deriva, resuelve puntos críticos, clasifica
+    newton_raphson.py              #   halla una raíz de f(x) = 0 por iteración
 interfaz/                  # todo lo visual (Flet)
   tema.py                   #   colores, fuente, medidas
   iconos.py                  #   nombres de los íconos SVG
   componentes.py              #   piezas reutilizables (tarjetas, botones, etc.)
   sidebar.py, shell.py         #   armazón de la app (barra lateral + navegación)
   inicio_view.py, pnl_view.py,
-  informacion_view.py           #   las tres pantallas
+  newton_view.py, informacion_view.py  #   las cuatro pantallas
   datos_proyecto.py             #   universidad, curso, docente, integrantes — editar acá
 recursos/                  # assets: escudo, fuente Inter, íconos SVG
 ```

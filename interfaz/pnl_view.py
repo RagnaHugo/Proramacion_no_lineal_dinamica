@@ -6,12 +6,10 @@ secuencia de pasos. Cada pestaña tiene su propio scroll interno, así nada
 se corta ni se solapa si la ventana es angosta o hay varios puntos críticos.
 """
 
-import itertools
-
 import libreria_grafica_hugo as ft
 
 from logica.formula import renderizar_formula
-from logica.pnl import resolver_pnl
+from logica.metodos.criterio_segunda_derivada import resolver as resolver_pnl
 
 from . import iconos, tema
 from .componentes import icono, insignia, insignia_circular, tarjeta_resultado
@@ -129,11 +127,41 @@ def build_pnl_view(page: ft.Page):
             bgcolor=tema.TARJETA_VERDE, col=COL_MITAD, height=ALTURA_TARJETA_RESUMEN,
         )
 
+    def _tarjetas_valores_criticos(resultado):
+        """Contenido de la tarjeta 'VALORES CRÍTICOS': una imagen por cada
+        punto crítico encontrado, o un texto si no hubo ninguno."""
+        if resultado.puntos:
+            imagenes_valores = [
+                _imagen_formula(p.valor_critico_img, height=24) for p in resultado.puntos
+            ]
+        else:
+            imagenes_valores = [
+                ft.Text("No se encontraron valores críticos reales.", size=13, color=tema.TEXTO_SUAVE)
+            ]
+
+        return ft.Column(
+            controls=[
+                ft.Text("Igualando la primera derivada a cero:", size=12, color=tema.TEXTO_SUAVE),
+                _imagen_formula(resultado.ecuacion_critica_img, height=26),
+                ft.Container(height=6),
+                *imagenes_valores,
+                ft.Container(height=8),
+                insignia(f"{len(resultado.puntos)} punto(s) crítico(s) encontrado(s)", tema.ACENTO),
+            ],
+            spacing=4,
+        )
+
     def _pestania_resumen(resultado):
-        n = itertools.count(1)
+        numero_tarjeta = 0
+
+        def siguiente_numero():
+            nonlocal numero_tarjeta
+            numero_tarjeta += 1
+            return numero_tarjeta
+
         tarjetas = [
             tarjeta_resultado(
-                f"{next(n)}. FUNCIÓN",
+                f"{siguiente_numero()}. FUNCIÓN",
                 _imagen_formula(resultado.funcion_img),
                 bgcolor=tema.TARJETA_MORADA,
                 col=COL_MITAD,
@@ -141,7 +169,7 @@ def build_pnl_view(page: ft.Page):
                 esquina=icono(iconos.LOGO, size=30, color=tema.PRIMARIO),
             ),
             tarjeta_resultado(
-                f"{next(n)}. PRIMERA DERIVADA",
+                f"{siguiente_numero()}. PRIMERA DERIVADA",
                 _imagen_formula(resultado.primera_derivada_img),
                 bgcolor=tema.TARJETA_MORADA,
                 col=COL_MITAD,
@@ -149,7 +177,7 @@ def build_pnl_view(page: ft.Page):
                 esquina=_imagen_formula(_IMG_DDX, height=38),
             ),
             tarjeta_resultado(
-                f"{next(n)}. SEGUNDA DERIVADA",
+                f"{siguiente_numero()}. SEGUNDA DERIVADA",
                 _imagen_formula(resultado.segunda_derivada_img),
                 bgcolor=tema.TARJETA_AMBAR,
                 col=COL_MITAD,
@@ -157,30 +185,35 @@ def build_pnl_view(page: ft.Page):
                 esquina=_imagen_formula(_IMG_D2DX2, height=38),
             ),
             tarjeta_resultado(
-                f"{next(n)}. VALORES CRÍTICOS",
-                ft.Column(
-                    controls=[
-                        ft.Text("Igualando la primera derivada a cero:", size=12, color=tema.TEXTO_SUAVE),
-                        _imagen_formula(resultado.ecuacion_critica_img, height=26),
-                        ft.Container(height=6),
-                        *([_imagen_formula(p.valor_critico_img, height=24) for p in resultado.puntos]
-                          or [ft.Text("No se encontraron valores críticos reales.", size=13, color=tema.TEXTO_SUAVE)]),
-                        ft.Container(height=8),
-                        insignia(f"{len(resultado.puntos)} punto(s) crítico(s) encontrado(s)", tema.ACENTO),
-                    ],
-                    spacing=4,
-                ),
+                f"{siguiente_numero()}. VALORES CRÍTICOS",
+                _tarjetas_valores_criticos(resultado),
                 bgcolor=tema.TARJETA_AMBAR,
                 col=COL_MITAD,
                 height=ALTURA_TARJETA_RESUMEN,
             ),
         ]
+
         total = len(resultado.puntos)
         for i, punto in enumerate(resultado.puntos, start=1):
-            tarjetas.append(_tarjeta_clasificacion(punto, i, total, numero=next(n)))
-            tarjetas.append(_tarjeta_punto(punto, i, total, numero=next(n)))
+            tarjetas.append(_tarjeta_clasificacion(punto, i, total, numero=siguiente_numero()))
+            tarjetas.append(_tarjeta_punto(punto, i, total, numero=siguiente_numero()))
 
         return _pagina_pestania([ft.ResponsiveRow(controls=tarjetas, run_spacing=16, spacing=16)])
+
+    def _fila_paso_2(resultado):
+        """Fila del paso 2: ecuación f'(x) = 0 seguida de sus soluciones,
+        o un texto si no hubo valores críticos reales."""
+        controles = [
+            _imagen_formula(resultado.ecuacion_critica_img, height=24),
+            ft.Text("→", size=16, color=tema.TEXTO_SUAVE),
+        ]
+        if resultado.puntos:
+            for punto in resultado.puntos:
+                controles.append(_imagen_formula(punto.valor_critico_img, height=22))
+        else:
+            controles.append(ft.Text("sin valores críticos reales", size=14, color=tema.TEXTO_SUAVE))
+
+        return ft.Row(controls=controles, spacing=10, wrap=True)
 
     def _pestania_procedimiento(resultado):
         bloques = [
@@ -188,16 +221,7 @@ def build_pnl_view(page: ft.Page):
             _imagen_formula(resultado.primera_derivada_img),
             ft.Container(height=4),
             ft.Text("Paso 2 — Igualar la primera derivada a cero", size=13, weight=ft.FontWeight.BOLD, color=tema.ACENTO),
-            ft.Row(
-                controls=[
-                    _imagen_formula(resultado.ecuacion_critica_img, height=24),
-                    ft.Text("→", size=16, color=tema.TEXTO_SUAVE),
-                    *([_imagen_formula(p.valor_critico_img, height=22) for p in resultado.puntos]
-                      or [ft.Text("sin valores críticos reales", size=14, color=tema.TEXTO_SUAVE)]),
-                ],
-                spacing=10,
-                wrap=True,
-            ),
+            _fila_paso_2(resultado),
             ft.Container(height=4),
             ft.Text("Paso 3 — Calcular la segunda derivada", size=13, weight=ft.FontWeight.BOLD, color=tema.ACENTO),
             _imagen_formula(resultado.segunda_derivada_img),

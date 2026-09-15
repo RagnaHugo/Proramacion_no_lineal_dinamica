@@ -36,20 +36,21 @@ class PuntoCritico:
 
 @dataclass
 class ResultadoCriterioSegundaDerivada:
-    """Resultado del análisis, ya separado por paso para la interfaz."""
-    nombre: str
-    variable: str
-    funcion_str: str
-    primera_derivada_str: str
-    segunda_derivada_str: str
-    ecuacion_critica_str: str
-    valores_criticos_str: list = field(default_factory=list)
-    puntos: list = field(default_factory=list)  # de PuntoCritico
-    imagen_b64: str = ""
-    funcion_img: str = ""
-    primera_derivada_img: str = ""
-    segunda_derivada_img: str = ""
-    ecuacion_critica_img: str = ""
+    """Cada campo es un paso del análisis, para que la interfaz lo pinte
+    directamente sin tener que volver a calcular nada."""
+    nombre: str                          # nombre de la función, ej. "f"
+    variable: str                        # variable usada, ej. "x"
+    funcion_str: str                     # texto: "f(x) = ..."
+    primera_derivada_str: str            # texto: "f'(x) = ..."
+    segunda_derivada_str: str            # texto: "f''(x) = ..."
+    ecuacion_critica_str: str            # texto: "f'(x) = 0"
+    valores_criticos_str: list = field(default_factory=list)  # texto por cada solución de f'(x) = 0
+    puntos: list = field(default_factory=list)  # un PuntoCritico ya clasificado por cada solución
+    imagen_b64: str = ""                 # gráfica de f(x) con los puntos críticos marcados
+    funcion_img: str = ""                # "f(x) = ..." con tipografía matemática (ver logica/formula.py)
+    primera_derivada_img: str = ""       # "f'(x) = ..." con tipografía matemática
+    segunda_derivada_img: str = ""       # "f''(x) = ..." con tipografía matemática
+    ecuacion_critica_img: str = ""       # "f'(x) = 0" con tipografía matemática
 
 
 def _clasificar_punto_critico(valor_f2):
@@ -99,18 +100,22 @@ def resolver(funcion_txt):
     (ver logica/formula.py).
     """
     nombre, x, f = interpretar_funcion(funcion_txt)
-    nombre_tex = _tex(nombre)
-    x_tex = sp.latex(x)
 
+    # Paso 1: derivar la función.
     f1 = sp.diff(f, x)
-    f2 = sp.diff(f1, x)
 
+    # Paso 2: igualar la primera derivada a cero y resolver -> puntos críticos.
     criticos = sp.solve(sp.Eq(f1, 0), x)
     criticos_reales = [c for c in criticos if getattr(c, "is_real", True)]
 
+    # Paso 3: derivar otra vez, para poder evaluar la concavidad.
+    f2 = sp.diff(f1, x)
+
+    # Paso 4: evaluar la segunda derivada en cada punto crítico y clasificar
+    # (mínimo si f'' > 0, máximo si f'' < 0, indeterminado si f'' = 0).
+    x_tex = sp.latex(x)
     puntos = []
     puntos_para_grafica = []
-
     for c in criticos_reales:
         puntos.append(_construir_punto_critico(c, f, f2, x, x_tex))
 
@@ -118,6 +123,9 @@ def resolver(funcion_txt):
         if coordenadas is not None:
             puntos_para_grafica.append(coordenadas)
 
+    # De acá para abajo ya no es el método: es solo armar la gráfica y las
+    # imágenes con tipografía matemática para que la interfaz las muestre.
+    nombre_tex = _tex(nombre)
     xs_criticos = [coordenada[0] for coordenada in puntos_para_grafica]
     x_min, x_max = rango_visible(f, x, xs_criticos)
     img_b64 = graficar_funcion(f, x, x_min, x_max, puntos_para_grafica)

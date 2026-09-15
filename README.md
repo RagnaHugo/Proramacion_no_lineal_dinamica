@@ -63,13 +63,15 @@ logica/                    # matemática pura (sin nada de interfaz)
   metodos/                  #   un archivo por método, cada uno con su función resolver(...)
     criterio_segunda_derivada.py  #   deriva, resuelve puntos críticos, clasifica
     newton_raphson.py              #   halla una raíz de f(x) = 0 por iteración
+    seccion_aurea.py                #   halla un mínimo o máximo en [a, b] por iteración
 interfaz/                  # todo lo visual (Flet)
   tema.py                   #   colores, fuente, medidas
   iconos.py                  #   nombres de los íconos SVG
   componentes.py              #   piezas reutilizables (tarjetas, botones, etc.)
   sidebar.py, shell.py         #   armazón de la app (barra lateral + navegación)
   inicio_view.py, pnl_view.py,
-  newton_view.py, informacion_view.py  #   las cuatro pantallas
+  newton_view.py, aurea_view.py,
+  informacion_view.py             #   las cinco pantallas
   datos_proyecto.py             #   universidad, curso, docente, integrantes — editar acá
 recursos/                  # assets: escudo, fuente Inter, íconos SVG
 ```

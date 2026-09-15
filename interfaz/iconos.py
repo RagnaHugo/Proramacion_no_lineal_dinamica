@@ -9,6 +9,7 @@ propio .svg en recursos/iconos manteniendo el nombre del archivo.
 INICIO = "house"
 PNL = "sigma"
 NEWTON = "target"
+AUREA = "aurea"
 DINAMICA = "workflow"
 INFORMACION = "info"
 LOGO = "chart-line"

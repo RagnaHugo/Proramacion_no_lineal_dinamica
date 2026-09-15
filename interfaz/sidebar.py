@@ -136,7 +136,7 @@ def _tarjeta_proyecto():
     )
 
 
-def build_sidebar(activo, on_inicio, on_pnl, on_newton, on_informacion):
+def build_sidebar(activo, on_inicio, on_pnl, on_newton, on_aurea, on_informacion):
     logo = ft.Row(
         controls=[
             icono(iconos.LOGO, size=34, color=tema.PRIMARIO),
@@ -151,7 +151,7 @@ def build_sidebar(activo, on_inicio, on_pnl, on_newton, on_informacion):
         spacing=12,
     )
 
-    grupo_pnl_expandido = activo in ("pnl", "newton")
+    grupo_pnl_expandido = activo in ("pnl", "newton", "aurea")
 
     navegacion = ft.Column(
         controls=[
@@ -163,6 +163,7 @@ def build_sidebar(activo, on_inicio, on_pnl, on_newton, on_informacion):
                 hijos=[
                     _item_nav_hijo(iconos.CLASIFICACION, "Criterio 2ª derivada", on_pnl, activo=activo == "pnl"),
                     _item_nav_hijo(iconos.NEWTON, "Newton-Raphson", on_newton, activo=activo == "newton"),
+                    _item_nav_hijo(iconos.AUREA, "Sección áurea", on_aurea, activo=activo == "aurea"),
                 ],
             ),
             _item_nav(iconos.DINAMICA, "Dinámica", None, deshabilitado=True, etiqueta="Próximamente"),

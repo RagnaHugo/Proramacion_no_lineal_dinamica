@@ -27,30 +27,31 @@ def _tex(nombre):
 
 @dataclass
 class IteracionNewton:
-    """Una fila de la tabla de iteraciones."""
-    n: int
-    x_str: str
-    fx_str: str
-    fpx_str: str
-    x_siguiente_str: str
-    error_str: str
+    """Una fila de la tabla de iteraciones (una repetición de la fórmula)."""
+    n: int               # número de la iteración (1, 2, 3, ...)
+    x_str: str            # x_n: punto de partida de esta iteración
+    fx_str: str            # f(x_n): valor de la función en ese punto
+    fpx_str: str            # f'(x_n): valor de la derivada en ese punto
+    x_siguiente_str: str      # x_(n+1) = x_n - f(x_n) / f'(x_n)
+    error_str: str            # |x_(n+1) - x_n|: qué tanto cambió respecto a la anterior
 
 
 @dataclass
 class ResultadoNewtonRaphson:
-    """Resultado del método, ya separado por paso para la interfaz."""
-    nombre: str
-    variable: str
-    funcion_str: str
-    derivada_str: str
-    x0_str: str
-    tolerancia_str: str
-    iteraciones: list = field(default_factory=list)  # de IteracionNewton
-    raiz_str: str = ""
-    convergio: bool = False
-    imagen_b64: str = ""
-    funcion_img: str = ""
-    derivada_img: str = ""
+    """Cada campo es un paso del método, para que la interfaz lo pinte
+    directamente sin tener que volver a calcular nada."""
+    nombre: str                   # nombre de la función, ej. "f"
+    variable: str                 # variable usada, ej. "x"
+    funcion_str: str              # texto: "f(x) = ..."
+    derivada_str: str             # texto: "f'(x) = ..."
+    x0_str: str                   # punto inicial que ingresó el usuario
+    tolerancia_str: str           # margen de error que ingresó el usuario
+    iteraciones: list = field(default_factory=list)  # una IteracionNewton por cada repetición hecha
+    raiz_str: str = ""            # último x obtenido: la raíz encontrada (o el más cercano)
+    convergio: bool = False       # True si el error bajó de la tolerancia antes de agotar iteraciones
+    imagen_b64: str = ""          # gráfica de f(x) con la raíz marcada
+    funcion_img: str = ""         # "f(x) = ..." con tipografía matemática (ver logica/formula.py)
+    derivada_img: str = ""        # "f'(x) = ..." con tipografía matemática
 
 
 def _valor_numerico(f_lamb, x_valor):
@@ -69,8 +70,7 @@ def resolver(funcion_txt, x0, tolerancia=1e-6, max_iteraciones=MAXIMO_ITERACIONE
     """
     nombre, x, f = interpretar_funcion(funcion_txt)
     nombre_tex = _tex(nombre)
-    x_tex = sp.latex(x)
-
+    # Paso 1: derivar la función (Newton-Raphson necesita f y f').
     f1 = sp.diff(f, x)
     f_lamb = sp.lambdify(x, f, modules=["numpy"])
     f1_lamb = sp.lambdify(x, f1, modules=["numpy"])
@@ -79,6 +79,10 @@ def resolver(funcion_txt, x0, tolerancia=1e-6, max_iteraciones=MAXIMO_ITERACIONE
     iteraciones = []
     convergio = False
 
+    # Paso 2: repetir x_siguiente = x_actual - f(x_actual)/f'(x_actual)
+    # hasta que el cambio entre dos puntos sea menor que la tolerancia
+    # (convergió), o hasta agotar el máximo de iteraciones.
+    x_tex = sp.latex(x)
     for numero_iteracion in range(1, max_iteraciones + 1):
         valor_f = _valor_numerico(f_lamb, x_actual)
         valor_f1 = _valor_numerico(f1_lamb, x_actual)
@@ -92,6 +96,8 @@ def resolver(funcion_txt, x0, tolerancia=1e-6, max_iteraciones=MAXIMO_ITERACIONE
         x_siguiente = x_actual - valor_f / valor_f1
         error = abs(x_siguiente - x_actual)
 
+        # Guarda la fila de esta iteración para que la interfaz la muestre
+        # en la tabla; no es parte de la fórmula, es solo para la UI.
         iteraciones.append(IteracionNewton(
             n=numero_iteracion,
             x_str=f"{x_actual:.6f}",

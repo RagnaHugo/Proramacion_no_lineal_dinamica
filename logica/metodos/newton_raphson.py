@@ -117,7 +117,11 @@ def resolver(funcion_txt, x0, tolerancia=1e-6, max_iteraciones=MAXIMO_ITERACIONE
     valor_en_raiz = _valor_numerico(f_lamb, raiz)
 
     x_min, x_max = rango_visible(f, x, [raiz])
-    img_b64 = graficar_funcion(f, x, x_min, x_max, [(raiz, valor_en_raiz)])
+    etiqueta_raiz = f"({raiz:.2f}, {valor_en_raiz:.2f})"
+    img_b64 = graficar_funcion(
+        f, x, x_min, x_max, [(raiz, valor_en_raiz)],
+        etiquetas_puntos=[etiqueta_raiz], expr_derivada=f1,
+    )
 
     return ResultadoNewtonRaphson(
         nombre=nombre,

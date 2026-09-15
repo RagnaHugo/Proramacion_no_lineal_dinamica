@@ -12,7 +12,7 @@ from logica.formula import renderizar_formula
 from logica.metodos.criterio_segunda_derivada import resolver as resolver_pnl
 
 from . import iconos, tema
-from .componentes import icono, insignia, insignia_circular, tarjeta_resultado
+from .componentes import boton_graficar_funcion, icono, insignia, insignia_circular, tarjeta_resultado
 
 COL_MITAD = {"xs": 12, "md": 6}
 COL_COMPLETA = {"xs": 12}
@@ -284,7 +284,8 @@ def build_pnl_view(page: ft.Page):
                     height=ALTURA_TABS - 120,
                 ),
                 col=COL_COMPLETA,
-            )
+            ),
+            boton_graficar_funcion(page, input_funcion),
         ])
 
     def _construir_tabs(resultado):

@@ -1,6 +1,10 @@
 """Vista: Módulo Sección Áurea — ingresar función, intervalo [a, b], margen
 de error y qué se busca (mínimo o máximo); ver la tabla de iteraciones
 hasta que el intervalo se achica lo suficiente.
+
+El resultado se organiza en pestañas (Resumen / Iteraciones / Gráfica),
+igual que en el módulo PNL, así cada parte tiene su propio espacio y
+scroll en vez de quedar todo apilado en una sola pantalla larga.
 """
 
 import libreria_grafica_hugo as ft
@@ -8,11 +12,11 @@ import libreria_grafica_hugo as ft
 from logica.metodos.seccion_aurea import resolver as resolver_aurea
 
 from . import iconos, tema
-from .componentes import icono, insignia, tarjeta_resultado
+from .componentes import boton_graficar_funcion, icono, insignia, tarjeta_resultado
 
 COL_MITAD = {"xs": 12, "md": 6}
 COL_COMPLETA = {"xs": 12}
-ALTURA_GRAFICA = 380
+ALTURA_TABS = 560
 
 
 def _imagen_formula(b64, height=30):
@@ -116,6 +120,13 @@ def build_aurea_view(page: ft.Page):
 
     resultado_slot = ft.Container(content=marcador_vacio)
 
+    def _pagina_pestania(controles):
+        """Contenido de una pestaña: alto fijo (ALTURA_TABS) con scroll propio."""
+        return ft.Container(
+            padding=ft.Padding.only(top=16),
+            content=ft.Column(controles, spacing=16, scroll=ft.ScrollMode.AUTO, expand=True),
+        )
+
     def _tarjeta_optimo(resultado):
         if resultado.convergio:
             color = tema.VERDE
@@ -159,35 +170,62 @@ def build_aurea_view(page: ft.Page):
             esquina=icono(iconos.AUREA, size=26, color=tema.PRIMARIO),
         )
 
-    def _tarjeta_iteraciones(resultado):
-        return tarjeta_resultado(
-            "ITERACIONES",
-            ft.Row(
-                controls=[_tabla_iteraciones(resultado.iteraciones)],
-                scroll=ft.ScrollMode.AUTO,
-            ),
-            col=COL_COMPLETA,
-        )
+    def _pestania_resumen(resultado):
+        tarjetas = [_tarjeta_optimo(resultado), _tarjeta_funcion(resultado)]
+        return _pagina_pestania([ft.ResponsiveRow(controls=tarjetas, run_spacing=16, spacing=16)])
 
-    def _tarjeta_grafica(resultado):
-        return tarjeta_resultado(
-            f"GRÁFICA (el {resultado.tipo} encontrado se marca en verde)",
-            ft.Container(
-                content=ft.Image(src=resultado.imagen_b64, fit=ft.BoxFit.CONTAIN),
-                alignment=ft.Alignment(0, 0),
-                height=ALTURA_GRAFICA,
-            ),
-            col=COL_COMPLETA,
-        )
+    def _pestania_iteraciones(resultado):
+        return _pagina_pestania([
+            tarjeta_resultado(
+                "ITERACIONES",
+                ft.Row(controls=[_tabla_iteraciones(resultado.iteraciones)], scroll=ft.ScrollMode.AUTO),
+                col=COL_COMPLETA,
+            )
+        ])
 
-    def _construir_resultado(resultado):
-        tarjetas = [
-            _tarjeta_optimo(resultado),
-            _tarjeta_funcion(resultado),
-            _tarjeta_iteraciones(resultado),
-            _tarjeta_grafica(resultado),
-        ]
-        return ft.ResponsiveRow(controls=tarjetas, run_spacing=16, spacing=16)
+    def _pestania_grafica(resultado):
+        return _pagina_pestania([
+            tarjeta_resultado(
+                f"GRÁFICA (el {resultado.tipo} encontrado se marca en verde)",
+                ft.Container(
+                    content=ft.Image(src=resultado.imagen_b64, fit=ft.BoxFit.CONTAIN),
+                    alignment=ft.Alignment(0, 0),
+                    height=ALTURA_TABS - 120,
+                ),
+                col=COL_COMPLETA,
+            ),
+            boton_graficar_funcion(page, input_funcion),
+        ])
+
+    def _construir_tabs(resultado):
+        return ft.Tabs(
+            length=3,
+            selected_index=0,
+            content=ft.Column(
+                controls=[
+                    ft.TabBar(
+                        tabs=[
+                            ft.Tab(label="Resumen"),
+                            ft.Tab(label="Iteraciones"),
+                            ft.Tab(label="Gráfica"),
+                        ],
+                        label_color=tema.PRIMARIO,
+                        unselected_label_color=tema.TEXTO_SUAVE,
+                        indicator_color=tema.PRIMARIO,
+                    ),
+                    ft.Container(
+                        height=ALTURA_TABS,
+                        content=ft.TabBarView(
+                            controls=[
+                                _pestania_resumen(resultado),
+                                _pestania_iteraciones(resultado),
+                                _pestania_grafica(resultado),
+                            ],
+                        ),
+                    ),
+                ],
+            ),
+        )
 
     def _leer_numero(campo, etiqueta):
         texto = campo.value.strip()
@@ -213,7 +251,7 @@ def build_aurea_view(page: ft.Page):
             b = _leer_numero(input_b, "Intervalo: b")
             tolerancia = _leer_numero(input_tolerancia, "Margen de error")
             resultado = resolver_aurea(funcion_txt, a, b, tolerancia, buscar=selector_tipo.value)
-            resultado_slot.content = _construir_resultado(resultado)
+            resultado_slot.content = _construir_tabs(resultado)
         except Exception as ex:
             mensaje_error.value = f"Error al procesar la función: {ex}"
             mensaje_error.visible = True
@@ -287,6 +325,15 @@ def build_aurea_view(page: ft.Page):
                     ],
                     spacing=10,
                     run_spacing=10,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                ft.Row(
+                    controls=[
+                        ft.Text("¿No sabes qué intervalo [a, b] elegir? Mira la función primero:", size=12, color=tema.TEXTO_SUAVE),
+                        boton_graficar_funcion(page, input_funcion, texto="Graficar función"),
+                    ],
+                    spacing=6,
+                    wrap=True,
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
                 boton_resolver,

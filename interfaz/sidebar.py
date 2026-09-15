@@ -1,8 +1,13 @@
-"""Barra lateral persistente: logo, navegación y datos del proyecto."""
+"""Barra lateral persistente: logo y navegación entre módulos.
+
+Los datos del proyecto (universidad, curso, integrantes) ya no van acá:
+se muestran como banner en Inicio (ver inicio_view.py) y en detalle en
+Información (ver informacion_view.py).
+"""
 
 import libreria_grafica_hugo as ft
 
-from . import datos_proyecto, iconos, tema
+from . import iconos, tema
 from .componentes import icono
 
 ANCHO = 270
@@ -95,47 +100,6 @@ def _grupo_nav(nombre_icono, texto, on_click_encabezado, hijos, expandido):
     return ft.Column(controls=controles_grupo, spacing=2)
 
 
-def _tarjeta_proyecto():
-    integrantes = ft.Column(
-        controls=[
-            ft.Row(
-                [
-                    icono(iconos.PERSONA, size=16, color=tema.PRIMARIO),
-                    ft.Text(nombre, size=15, color=tema.SIDEBAR_TEXTO, expand=True),
-                ],
-                spacing=6,
-                vertical_alignment=ft.CrossAxisAlignment.START,
-            )
-            for nombre in datos_proyecto.INTEGRANTES
-        ],
-        spacing=8,
-    )
-
-    return ft.Container(
-        bgcolor=tema.SIDEBAR_TARJETA,
-        border=ft.Border.all(1, tema.SIDEBAR_BORDE),
-        border_radius=14,
-        padding=ft.Padding.all(16),
-        content=ft.Column(
-            controls=[
-                ft.Row(
-                    [ft.Image(src=datos_proyecto.LOGO, width=72, height=72, fit=ft.BoxFit.CONTAIN)],
-                    alignment=ft.MainAxisAlignment.CENTER,
-                ),
-                ft.Container(height=12),
-                ft.Text(f"Curso: {datos_proyecto.CURSO}", size=14, color=tema.SIDEBAR_TEXTO_SUAVE),
-                ft.Text(f"Docente: {datos_proyecto.DOCENTE}", size=14, color=tema.SIDEBAR_TEXTO_SUAVE),
-                ft.Container(height=10),
-                ft.Text("INTEGRANTES", size=13, weight=ft.FontWeight.BOLD, color=tema.SIDEBAR_TEXTO_SUAVE),
-                integrantes,
-                ft.Container(height=10),
-                ft.Text(f"Año: {datos_proyecto.ANIO}", size=13, color=tema.SIDEBAR_TEXTO_SUAVE),
-            ],
-            spacing=6,
-        ),
-    )
-
-
 def build_sidebar(activo, on_inicio, on_pnl, on_newton, on_aurea, on_informacion):
     logo = ft.Row(
         controls=[
@@ -182,8 +146,6 @@ def build_sidebar(activo, on_inicio, on_pnl, on_newton, on_aurea, on_informacion
                 logo,
                 ft.Container(height=24),
                 navegacion,
-                ft.Container(height=32),
-                _tarjeta_proyecto(),
             ],
             spacing=0,
             scroll=ft.ScrollMode.AUTO,

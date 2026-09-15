@@ -2,7 +2,10 @@
 
 import libreria_grafica_hugo as ft
 
-from . import tema
+from logica.graficador import graficar_funcion, rango_visible
+from logica.parser import interpretar_funcion
+
+from . import iconos, tema
 
 BORDE_RECTO = ft.RoundedRectangleBorder(radius=0)
 
@@ -149,4 +152,62 @@ def envoltura_contenido(controles):
             scroll=ft.ScrollMode.AUTO,
             expand=True,
         ),
+    )
+
+
+def _dialogo_cerrable(page, titulo, contenido):
+    """Ventana emergente (AlertDialog) con un botón "Cerrar"."""
+    dialogo = ft.AlertDialog(
+        title=ft.Text(titulo),
+        content=contenido,
+        actions=[ft.TextButton("Cerrar", on_click=lambda e: page.pop_dialog())],
+    )
+    page.show_dialog(dialogo)
+
+
+def boton_graficar_funcion(page, campo_funcion, texto="Graficar función"):
+    """Botón "Graficar función": lee `campo_funcion.value` al hacer clic,
+    la grafica con nuestro propio graficador (logica/graficador.py) y
+    muestra el resultado en una ventana emergente.
+
+    Como recalcula la gráfica cada vez que se aprieta, sirve para "probar"
+    la función antes de resolver — por ejemplo, para elegir un buen punto
+    inicial (Newton-Raphson) o un buen intervalo (sección áurea) — sin
+    depender de ningún servicio externo.
+    """
+
+    def on_click(e):
+        texto_funcion = campo_funcion.value.strip()
+        if not texto_funcion:
+            _dialogo_cerrable(page, "Graficar función", ft.Text("Ingresa una función primero."))
+            return
+        try:
+            nombre, x, f = interpretar_funcion(texto_funcion)
+            x_min, x_max = rango_visible(f, x, [])
+            imagen_b64 = graficar_funcion(f, x, x_min, x_max)
+        except Exception as ex:
+            _dialogo_cerrable(page, "No se pudo graficar", ft.Text(str(ex)))
+            return
+
+        _dialogo_cerrable(
+            page,
+            f"Gráfica de {nombre}({x})",
+            ft.Container(
+                width=460,
+                height=380,
+                content=ft.Image(src=imagen_b64, fit=ft.BoxFit.CONTAIN),
+            ),
+        )
+
+    return ft.TextButton(
+        content=ft.Row(
+            controls=[
+                icono(iconos.LOGO, size=15, color=tema.ACENTO),
+                ft.Text(texto, color=tema.ACENTO),
+            ],
+            spacing=6,
+            tight=True,
+        ),
+        style=ft.ButtonStyle(shape=BORDE_RECTO),
+        on_click=on_click,
     )

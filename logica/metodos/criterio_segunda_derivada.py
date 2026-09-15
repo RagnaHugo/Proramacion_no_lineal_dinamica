@@ -116,19 +116,24 @@ def resolver(funcion_txt):
     x_tex = sp.latex(x)
     puntos = []
     puntos_para_grafica = []
+    etiquetas_para_grafica = []
     for c in criticos_reales:
         puntos.append(_construir_punto_critico(c, f, f2, x, x_tex))
 
         coordenadas = _coordenadas_para_grafica(c, f, x)
         if coordenadas is not None:
             puntos_para_grafica.append(coordenadas)
+            etiquetas_para_grafica.append(f"({coordenadas[0]:.2f}, {coordenadas[1]:.2f})")
 
     # De acá para abajo ya no es el método: es solo armar la gráfica y las
     # imágenes con tipografía matemática para que la interfaz las muestre.
     nombre_tex = _tex(nombre)
     xs_criticos = [coordenada[0] for coordenada in puntos_para_grafica]
     x_min, x_max = rango_visible(f, x, xs_criticos)
-    img_b64 = graficar_funcion(f, x, x_min, x_max, puntos_para_grafica)
+    img_b64 = graficar_funcion(
+        f, x, x_min, x_max, puntos_para_grafica,
+        etiquetas_puntos=etiquetas_para_grafica, expr_derivada=f1,
+    )
 
     return ResultadoCriterioSegundaDerivada(
         nombre=nombre,

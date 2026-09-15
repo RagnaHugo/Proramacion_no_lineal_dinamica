@@ -1,8 +1,11 @@
 # Programación No Lineal y Dinámica
 
 Aplicación de escritorio (Flet/Python) para analizar funciones de una
-variable: calcula derivadas, valores críticos, clasifica máximos y mínimos,
-y grafica el resultado.
+variable con tres métodos (criterio de la 2ª derivada, Newton-Raphson y
+sección áurea). Cada uno grafica el resultado con más detalle (el punto
+hallado y, cuando aplica, la curva de la derivada) y deja graficar la
+función en una ventana emergente antes de resolver, para elegir un buen
+punto inicial o intervalo.
 
 ## Requisitos
 
@@ -58,7 +61,7 @@ tardar unos segundos en abrir la ventana.
 main.py                    # punto de entrada
 logica/                    # matemática pura (sin nada de interfaz)
   parser.py                #   interpreta el texto de la función
-  graficador.py             #   grafica una función como imagen (compartido por los métodos)
+  graficador.py             #   arma la gráfica de una función (compartido por los métodos)
   formula.py                 #   tipografía matemática (LaTeX -> imagen)
   metodos/                  #   un archivo por método, cada uno con su función resolver(...)
     criterio_segunda_derivada.py  #   deriva, resuelve puntos críticos, clasifica

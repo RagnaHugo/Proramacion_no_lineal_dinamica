@@ -1,15 +1,22 @@
 """Utilidades para graficar una función de una variable como imagen PNG
 (base64), para usarlas desde cualquier método en logica/metodos/.
+
+(Se probó embeber la gráfica como canvas interactivo con
+`flet_charts.MatplotlibChartWithToolbar`, pero ese control es inestable en
+esta versión de Flet — falla al redimensionar o al cambiar de pestaña. Por
+eso quedó como imagen estática, que es 100% confiable. La interfaz igual
+puede volver a llamar a `graficar_funcion` en cualquier momento — por
+ejemplo, en una ventana emergente con la función que se está escribiendo,
+antes de resolver — así que la gráfica sigue siendo dinámica, solo que la
+recalculamos nosotros en vez de depender de un servicio externo.)
 """
 
 import base64
 import io
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import sympy as sp
+from matplotlib.figure import Figure
 
 
 def _dominio_real(expr, var):
@@ -100,10 +107,16 @@ def _limites_y(ys, ys_criticos):
     return y_min - margen, y_max + margen
 
 
-def graficar_funcion(expr, var, x_min=-10, x_max=10, puntos_criticos=None):
-    """Genera la gráfica de la función y la devuelve como imagen base64.
+def _construir_figura(expr, var, x_min=-10, x_max=10, puntos_criticos=None,
+                       etiquetas_puntos=None, expr_derivada=None):
+    """Arma la Figure de matplotlib con la gráfica de la función.
 
     puntos_criticos: lista de tuplas (x, y) que se marcan sobre la curva.
+    etiquetas_puntos: texto a mostrar junto a cada punto (mismo orden y
+        largo que puntos_criticos), por ejemplo "(2.00, -1.00)".
+    expr_derivada: si se da, también se grafica esta expresión (la
+        derivada) como una curva punteada de otro color, para ver dónde
+        cruza el cero.
     """
     f_lamb = sp.lambdify(var, expr, modules=["numpy"])
 
@@ -120,16 +133,33 @@ def graficar_funcion(expr, var, x_min=-10, x_max=10, puntos_criticos=None):
     d = np.abs(np.diff(ys))
     ys_trazo[1:][np.isfinite(d) & (d > salto)] = np.nan
 
-    fig, ax = plt.subplots(figsize=(4.2, 3.6), dpi=130)
+    fig = Figure(figsize=(4.2, 3.6), dpi=130)
+    ax = fig.subplots()
     fig.patch.set_facecolor("#FFFFFF")
     ax.set_facecolor("#FFFFFF")
 
-    ax.plot(xs, ys_trazo, color="#2563EB", linewidth=2)
+    ax.plot(xs, ys_trazo, color="#2563EB", linewidth=2, label="f(x)")
     ax.axhline(0, color="#94A3B8", linewidth=1)
     ax.axvline(0, color="#94A3B8", linewidth=1)
 
-    for cx, cy in puntos_criticos:
+    if expr_derivada is not None:
+        f1_lamb = sp.lambdify(var, expr_derivada, modules=["numpy"])
+        ys1 = _evaluar(f1_lamb, xs)
+        ys1_trazo = ys1.copy()
+        d1 = np.abs(np.diff(ys1))
+        ys1_trazo[1:][np.isfinite(d1) & (d1 > salto)] = np.nan
+        ax.plot(xs, ys1_trazo, color="#D97706", linewidth=1.5, linestyle="--", label="f'(x)")
+        ax.legend(fontsize=8, loc="best", frameon=False)
+
+    etiquetas_puntos = etiquetas_puntos or [None] * len(puntos_criticos)
+    for (cx, cy), etiqueta in zip(puntos_criticos, etiquetas_puntos):
         ax.plot(cx, cy, "o", color="#16A34A", markersize=7)
+        if etiqueta:
+            ax.annotate(
+                etiqueta, (cx, cy),
+                textcoords="offset points", xytext=(8, 8),
+                fontsize=8, color="#16A34A",
+            )
 
     ax.set_xlim(x_min, x_max)
     ax.set_ylim(y_lo, y_hi)
@@ -139,9 +169,19 @@ def graficar_funcion(expr, var, x_min=-10, x_max=10, puntos_criticos=None):
         spine.set_color("#E2E8F0")
     ax.grid(True, color="#F1F5F9", linewidth=0.6)
 
-    buf = io.BytesIO()
     fig.tight_layout()
+    return fig
+
+
+def graficar_funcion(expr, var, x_min=-10, x_max=10, puntos_criticos=None,
+                      etiquetas_puntos=None, expr_derivada=None):
+    """Genera la gráfica de la función y la devuelve como imagen PNG (base64).
+
+    Ver `_construir_figura` para el significado de cada parámetro.
+    """
+    fig = _construir_figura(expr, var, x_min, x_max, puntos_criticos, etiquetas_puntos, expr_derivada)
+
+    buf = io.BytesIO()
     fig.savefig(buf, format="png", facecolor=fig.get_facecolor())
-    plt.close(fig)
     buf.seek(0)
     return base64.b64encode(buf.read()).decode("utf-8")

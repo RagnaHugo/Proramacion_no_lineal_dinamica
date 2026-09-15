@@ -126,7 +126,11 @@ def resolver(funcion_txt, a, b, tolerancia=1e-4, buscar="min", max_iteraciones=M
     valor_optimo = _valor_numerico(f_lamb, x_optimo)
 
     x_min, x_max = a - (b - a), b + (b - a)
-    img_b64 = graficar_funcion(f, x, x_min, x_max, [(x_optimo, valor_optimo)])
+    etiqueta_optimo = f"({x_optimo:.2f}, {valor_optimo:.2f})"
+    img_b64 = graficar_funcion(
+        f, x, x_min, x_max, [(x_optimo, valor_optimo)],
+        etiquetas_puntos=[etiqueta_optimo],
+    )
 
     nombre_tex = _tex(nombre)
     x_tex = sp.latex(x)

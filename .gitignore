@@ -3,3 +3,8 @@ __pycache__/
 *.pyc
 .idea/
 .claude/
+
+# Generados por "flet pack" (ejecutable independiente, ver README)
+build/
+dist/
+*.spec

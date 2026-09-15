@@ -1,3 +1,5 @@
+import os
+
 import libreria_grafica_hugo as ft
 
 from interfaz import tema
@@ -16,4 +18,12 @@ def main(page: ft.Page):
 
 
 if __name__ == "__main__":
-    ft.run(main, assets_dir="recursos")
+    puerto = os.environ.get("PORT")
+    if puerto:
+        # Desplegado como servicio web (ej. Render): PORT lo define el
+        # hosting. Se abre en el navegador del usuario en vez de una
+        # ventana de escritorio.
+        ft.run(main, assets_dir="recursos", view=ft.AppView.WEB_BROWSER, host="0.0.0.0", port=int(puerto))
+    else:
+        # Desarrollo local: ventana de escritorio, como siempre.
+        ft.run(main, assets_dir="recursos")

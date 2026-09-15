@@ -55,6 +55,41 @@ python main.py
 La primera vez, Flet descarga una sola vez su runtime de escritorio — puede
 tardar unos segundos en abrir la ventana.
 
+## Generar un ejecutable (.exe)
+
+Con el entorno virtual activado, instalá PyInstaller (una sola vez) y empaquetá:
+
+```powershell
+pip install pyinstaller
+flet pack main.py -n "ProgramacionNoLinealYDinamica" -i "recursos/icono_app.ico" --add-data "recursos:recursos"
+```
+
+El `.exe` queda en `dist/` (no se sube al repositorio — pesa ~100 MB y se
+regenera con este comando). Es un solo archivo, corre sin instalar Python
+ni las librerías en la máquina destino.
+
+> Algunos antivirus marcan como sospechosos los ejecutables generados con
+> PyInstaller (falso positivo muy común, por cómo empaqueta el binario, no
+> porque tenga algo malicioso). Si esto es un problema, la alternativa de
+> abajo (desplegarlo como página web) lo evita por completo.
+
+## Desplegar como página web (Render)
+
+La misma app puede correr como servicio web en vez de ventana de
+escritorio — `main.py` ya detecta la variable de entorno `PORT` (la que
+pone el hosting) y cambia de modo automáticamente, sin tocar nada.
+
+1. Subí el repositorio a GitHub (si no lo está ya).
+2. Creá una cuenta en [Render](https://render.com/) (tiene capa gratuita)
+   y conectá tu repositorio.
+3. Elegí "New Web Service" → seleccioná este repo. Render detecta
+   `render.yaml` solo y configura todo (build: `pip install -r
+   requirements.txt`, start: `python main.py`).
+4. Al terminar el despliegue, Render te da una URL pública — ábrila en
+   cualquier navegador, sin instalar nada.
+
+Cada `git push` a la rama conectada vuelve a desplegar automáticamente.
+
 ## Estructura del proyecto
 
 ```

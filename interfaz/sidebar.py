@@ -1,113 +1,37 @@
-"""Barra lateral persistente: logo y navegación entre módulos.
+"""Barra lateral fija: marca, árbol de navegación y frase inferior.
 
-Los datos del proyecto (universidad, curso, integrantes) ya no van acá:
-se muestran como banner en Inicio (ver inicio_view.py) y en detalle en
-Información (ver informacion_view.py).
+El árbol sale de navegacion.ARBOL. Los grupos se abren y cierran con su
+flecha; lo que el usuario abrió o cerró se recuerda en ESTADO_GRUPOS porque
+cada navegación reconstruye la pantalla completa. Al empezar, los grupos
+están comprimidos y solo se abre el que contiene la página actual.
 """
 
 import libreria_grafica_hugo as ft
 
-from . import iconos, tema
+from . import iconos, navegacion, tema
 from .componentes import icono
 
-ANCHO = 270
+ANCHO = 300
+
+# etiqueta del grupo -> True (abierto) / False (cerrado), solo si el usuario lo cambió
+ESTADO_GRUPOS = {}
 
 
-def _item_nav(nombre_icono, texto, on_click, activo=False, deshabilitado=False, etiqueta=None):
-    controles = [
-        icono(nombre_icono, size=22, color=tema.SIDEBAR_TEXTO if activo else tema.SIDEBAR_TEXTO_SUAVE),
-        ft.Text(
-            texto,
-            size=17,
-            weight=ft.FontWeight.BOLD if activo else ft.FontWeight.NORMAL,
-            color=tema.SIDEBAR_TEXTO if activo else tema.SIDEBAR_TEXTO_SUAVE,
-        ),
-    ]
-    if etiqueta:
-        controles.append(ft.Container(expand=True))
-        controles.append(
-            ft.Text(etiqueta, size=11, color=tema.SIDEBAR_TEXTO_SUAVE, italic=True)
-        )
-
-    return ft.Container(
-        content=ft.Row(controles, spacing=12),
-        bgcolor=tema.PRIMARIO if activo else None,
-        border_radius=0,  # es un botón de navegación: esquinas rectas
-        padding=ft.Padding.symmetric(vertical=12, horizontal=14),
-        ink=not deshabilitado,
-        opacity=0.5 if deshabilitado else 1.0,
-        on_click=None if deshabilitado else on_click,
-    )
-
-
-def _item_nav_hijo(nombre_icono, texto, on_click, activo=False):
-    """Item de submenú, indentado bajo su grupo padre (ver `_grupo_nav`)."""
-    return ft.Container(
-        content=ft.Row(
-            controls=[
-                icono(nombre_icono, size=18, color=tema.SIDEBAR_TEXTO if activo else tema.SIDEBAR_TEXTO_SUAVE),
-                ft.Text(
-                    texto,
-                    size=15,
-                    weight=ft.FontWeight.BOLD if activo else ft.FontWeight.NORMAL,
-                    color=tema.SIDEBAR_TEXTO if activo else tema.SIDEBAR_TEXTO_SUAVE,
-                ),
-            ],
-            spacing=10,
-        ),
-        bgcolor=tema.PRIMARIO if activo else None,
-        border_radius=0,
-        padding=ft.Padding.only(left=38, top=10, right=14, bottom=10),
-        ink=True,
-        on_click=on_click,
-    )
-
-
-def _grupo_nav(nombre_icono, texto, on_click_encabezado, hijos, expandido):
-    """Item de menú expandible: un encabezado y una lista de hijos
-    (métodos del mismo módulo) que se muestran solo si `expandido` es True.
-
-    El encabezado se marca "activo" cuando el grupo está expandido, ya que
-    eso significa que uno de sus hijos es la vista actual.
-    """
-    flecha = iconos.EXPANDIR_ABAJO if expandido else iconos.EXPANDIR_DERECHA
-
-    encabezado = ft.Container(
-        content=ft.Row(
-            controls=[
-                icono(nombre_icono, size=22, color=tema.SIDEBAR_TEXTO if expandido else tema.SIDEBAR_TEXTO_SUAVE),
-                ft.Text(
-                    texto,
-                    size=17,
-                    weight=ft.FontWeight.BOLD if expandido else ft.FontWeight.NORMAL,
-                    color=tema.SIDEBAR_TEXTO if expandido else tema.SIDEBAR_TEXTO_SUAVE,
-                    expand=True,
-                ),
-                icono(flecha, size=16, color=tema.SIDEBAR_TEXTO_SUAVE),
-            ],
-            spacing=12,
-        ),
-        border_radius=0,
-        padding=ft.Padding.symmetric(vertical=12, horizontal=14),
-        ink=True,
-        on_click=on_click_encabezado,
-    )
-
-    controles_grupo = [encabezado]
-    if expandido:
-        controles_grupo.extend(hijos)
-
-    return ft.Column(controls=controles_grupo, spacing=2)
-
-
-def build_sidebar(activo, on_inicio, on_pnl, on_newton, on_aurea, on_informacion):
-    logo = ft.Row(
+def _marca():
+    return ft.Row(
         controls=[
-            icono(iconos.LOGO, size=34, color=tema.PRIMARIO),
+            ft.Container(
+                content=icono(iconos.LOGO, size=26, color=tema.SIDEBAR_ACTIVO),
+                width=46,
+                height=46,
+                alignment=ft.Alignment(0, 0),
+                border=ft.Border.all(1.5, tema.SIDEBAR_ACTIVO),
+                border_radius=12,
+            ),
             ft.Column(
                 controls=[
-                    ft.Text("PNL", size=21, weight=ft.FontWeight.BOLD, color=tema.SIDEBAR_TEXTO),
-                    ft.Text("y Dinámica", size=13, color=tema.SIDEBAR_TEXTO_SUAVE),
+                    ft.Text("PNL y Dinámica", size=22, weight=ft.FontWeight.BOLD, color=tema.SIDEBAR_TEXTO),
+                    ft.Text("Optimización y Análisis", size=14, color=tema.SIDEBAR_TEXTO_SUAVE),
                 ],
                 spacing=0,
             ),
@@ -115,40 +39,144 @@ def build_sidebar(activo, on_inicio, on_pnl, on_newton, on_aurea, on_informacion
         spacing=12,
     )
 
-    grupo_pnl_expandido = activo in ("pnl", "newton", "aurea")
 
-    navegacion = ft.Column(
-        controls=[
-            _item_nav(iconos.INICIO, "Inicio", on_inicio, activo=activo == "inicio"),
-            _grupo_nav(
-                iconos.PNL, "f(x)  PNL",
-                on_click_encabezado=on_pnl,
-                expandido=grupo_pnl_expandido,
-                hijos=[
-                    _item_nav_hijo(iconos.CLASIFICACION, "Criterio 2ª derivada", on_pnl, activo=activo == "pnl"),
-                    _item_nav_hijo(iconos.NEWTON, "Newton-Raphson", on_newton, activo=activo == "newton"),
-                    _item_nav_hijo(iconos.AUREA, "Sección áurea", on_aurea, activo=activo == "aurea"),
-                ],
-            ),
-            _item_nav(iconos.DINAMICA, "Dinámica", None, deshabilitado=True, etiqueta="Próximamente"),
-            _item_nav(iconos.INFORMACION, "Información", on_informacion, activo=activo == "informacion"),
-        ],
-        spacing=4,
+def _texto(etiqueta, tamano, activo, negrita=False):
+    return ft.Text(
+        etiqueta,
+        size=tamano,
+        color=tema.SIDEBAR_TEXTO,
+        weight=ft.FontWeight.BOLD if (activo or negrita) else ft.FontWeight.NORMAL,
+        expand=True,
     )
+
+
+def _hoja(nodo, nivel, activo, al_navegar, atenuado):
+    """Página a la que se puede ir. En el nivel 0 lleva ícono; más adentro, un punto."""
+    es_activa = nodo["id"] == activo
+
+    if nivel == 0:
+        adorno = icono(nodo["icono"], size=22, color=tema.SIDEBAR_TEXTO if es_activa else tema.SIDEBAR_ICONO)
+        tamano = 14.5
+        relleno = ft.Padding.symmetric(vertical=11, horizontal=12)
+    else:
+        adorno = ft.Container(
+            width=6,
+            height=6,
+            border_radius=3,
+            bgcolor=tema.SIDEBAR_TEXTO if es_activa else tema.SIDEBAR_ACTIVO,
+        )
+        tamano = 12.5
+        relleno = ft.Padding.symmetric(vertical=8, horizontal=8)
+
+    borde_izquierdo = None
+    if es_activa and nivel == 0:
+        borde_izquierdo = ft.Border(left=ft.BorderSide(3, "#8DB4FF"))
+
+    return ft.Container(
+        content=ft.Row(controls=[adorno, _texto(nodo["etiqueta"], tamano, es_activa)], spacing=10),
+        bgcolor=tema.SIDEBAR_ACTIVO if es_activa else None,
+        border=borde_izquierdo,
+        border_radius=6,
+        padding=relleno,
+        ink=not atenuado,
+        opacity=0.55 if atenuado else 1.0,
+        tooltip="Próximamente" if atenuado else None,
+        on_click=None if atenuado else (lambda e: al_navegar(nodo["id"])),
+    )
+
+
+def _grupo(nodo, nivel, activo, al_navegar, al_refrescar, atenuado):
+    """Encabezado con flecha + los hijos (visibles solo si el grupo está abierto)."""
+    etiqueta = nodo["etiqueta"]
+    abierto = ESTADO_GRUPOS.get(etiqueta)
+    if abierto is None:
+        abierto = navegacion.contiene_pagina(nodo, activo)
+    atenuado_aqui = atenuado or nodo.get("proximamente", False)
+
+    def alternar(e):
+        ESTADO_GRUPOS[etiqueta] = not abierto
+        al_refrescar()
+
+    controles_fila = []
+    if "icono" in nodo:
+        tamano_icono = 22 if nivel == 0 else 18
+        controles_fila.append(icono(nodo["icono"], size=tamano_icono, color=tema.SIDEBAR_ICONO))
+
+    if nodo.get("proximamente", False):
+        titulo = ft.Column(
+            controls=[
+                _texto(etiqueta, 14.5 if nivel == 0 else 13.5, activo=False, negrita=True),
+                ft.Text("Próximamente", size=10.5, italic=True, color=tema.SIDEBAR_TEXTO_SUAVE),
+            ],
+            spacing=0,
+            expand=True,
+        )
+    else:
+        titulo = _texto(etiqueta, 14.5 if nivel == 0 else (13.5 if nivel == 1 else 13), activo=False, negrita=nivel < 2)
+    controles_fila.append(titulo)
+
+    flecha = iconos.EXPANDIR_ARRIBA if abierto else iconos.EXPANDIR_ABAJO
+    controles_fila.append(icono(flecha, size=16, color=tema.SIDEBAR_TEXTO_SUAVE))
+
+    encabezado = ft.Container(
+        content=ft.Row(controls=controles_fila, spacing=8),
+        border_radius=6,
+        padding=ft.Padding.symmetric(vertical=9, horizontal=12 if nivel == 0 else 8),
+        ink=True,
+        opacity=0.6 if atenuado_aqui else 1.0,
+        on_click=alternar,
+    )
+
+    controles = [encabezado]
+    if abierto:
+        hijos = []
+        for hijo in nodo["hijos"]:
+            hijos.append(_nodo(hijo, nivel + 1, activo, al_navegar, al_refrescar, atenuado_aqui))
+        controles.append(
+            ft.Container(
+                content=ft.Column(controls=hijos, spacing=2),
+                margin=ft.Margin.only(left=12),
+                padding=ft.Padding.only(left=4),
+                border=ft.Border(left=ft.BorderSide(1, tema.SIDEBAR_BORDE)),
+            )
+        )
+    return ft.Column(controls=controles, spacing=2)
+
+
+def _nodo(nodo, nivel, activo, al_navegar, al_refrescar, atenuado):
+    if "hijos" in nodo:
+        return _grupo(nodo, nivel, activo, al_navegar, al_refrescar, atenuado)
+    return _hoja(nodo, nivel, activo, al_navegar, atenuado)
+
+
+def _frase_inferior():
+    return ft.Column(
+        controls=[
+            ft.Text(navegacion.FRASE_INFERIOR, size=12, italic=True, color=tema.SIDEBAR_TEXTO_SUAVE),
+            ft.Container(width=38, height=2, bgcolor=tema.SIDEBAR_ACTIVO, border_radius=2),
+        ],
+        spacing=10,
+    )
+
+
+def build_sidebar(activo, al_navegar, al_refrescar):
+    nodos = []
+    for nodo in navegacion.ARBOL:
+        nodos.append(_nodo(nodo, 0, activo, al_navegar, al_refrescar, False))
 
     return ft.Container(
         width=ANCHO,
         bgcolor=tema.SIDEBAR,
-        border=ft.Border(right=ft.BorderSide(1, tema.SIDEBAR_BORDE)),
-        padding=ft.Padding.all(20),
+        padding=ft.Padding.only(left=14, right=14, top=22, bottom=22),
         content=ft.Column(
             controls=[
-                logo,
-                ft.Container(height=24),
-                navegacion,
+                _marca(),
+                ft.Container(height=22),
+                ft.Column(controls=nodos, spacing=4, scroll=ft.ScrollMode.AUTO, expand=True),
+                ft.Container(height=14),
+                _frase_inferior(),
             ],
             spacing=0,
-            scroll=ft.ScrollMode.AUTO,
             expand=True,
         ),
     )

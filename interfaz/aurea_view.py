@@ -1,4 +1,4 @@
-"""Vista: Módulo Sección Áurea — ingresar función, intervalo [a, b], margen
+"""Vista: Método de la razón dorada — ingresar función, intervalo [a, b], margen
 de error y qué se busca (mínimo o máximo); ver la tabla de iteraciones
 hasta que el intervalo se achica lo suficiente.
 
@@ -12,20 +12,18 @@ import libreria_grafica_hugo as ft
 from logica.metodos.seccion_aurea import resolver as resolver_aurea
 
 from . import iconos, tema
-from .componentes import boton_graficar_funcion, icono, insignia, tarjeta_resultado
+from .componentes import (
+    boton_graficar_funcion, grafica_con_zoom, icono, imagen_formula, insignia, leer_numero, tarjeta_resultado,
+)
 
 COL_MITAD = {"xs": 12, "md": 6}
 COL_COMPLETA = {"xs": 12}
 ALTURA_TABS = 560
 
 
-def _imagen_formula(b64, height=30):
-    return ft.Image(src=b64, height=height, fit=ft.BoxFit.CONTAIN)
-
-
 def _tabla_iteraciones(iteraciones):
-    """Tabla con una fila por iteración: intervalo, los dos puntos
-    interiores, sus valores de f y qué lado se descartó."""
+    """Tabla con una fila por iteración: el intervalo [a, b] con el que empieza,
+    los dos puntos interiores, sus valores de f y la decisión (qué intervalo se toma)."""
     encabezados = ["n", "a", "b", "x1", "x2", "f(x1)", "f(x2)", "decisión"]
     columnas = [ft.DataColumn(ft.Text(texto, weight=ft.FontWeight.BOLD)) for texto in encabezados]
 
@@ -39,14 +37,14 @@ def _tabla_iteraciones(iteraciones):
             ft.DataCell(ft.Text(iteracion.x2_str)),
             ft.DataCell(ft.Text(iteracion.f_x1_str)),
             ft.DataCell(ft.Text(iteracion.f_x2_str)),
-            ft.DataCell(ft.Text(iteracion.descartado_str)),
+            ft.DataCell(ft.Text(iteracion.decision_str)),
         ]
         filas.append(ft.DataRow(cells=celdas))
 
     return ft.DataTable(columns=columnas, rows=filas, column_spacing=20)
 
 
-def build_aurea_view(page: ft.Page):
+def build_aurea_view(page: ft.Page, precarga=None):
     input_funcion = ft.TextField(
         hint_text="Ej: f(x) = (x - 2)**2 + 1",
         bgcolor=tema.TARJETA,
@@ -103,6 +101,12 @@ def build_aurea_view(page: ft.Page):
         ),
     )
 
+    if precarga:
+        input_funcion.value = precarga.get("funcion", "")
+        input_a.value = precarga.get("a", "")
+        input_b.value = precarga.get("b", "")
+        selector_tipo.value = precarga.get("buscar", "min")
+
     mensaje_error = ft.Text("", size=13, color=tema.ERROR, visible=False)
 
     marcador_vacio = ft.Container(
@@ -128,17 +132,23 @@ def build_aurea_view(page: ft.Page):
         )
 
     def _tarjeta_optimo(resultado):
+        cantidad = len(resultado.iteraciones)
         if resultado.convergio:
-            color = tema.VERDE
-            estado = f"Convergió en {len(resultado.iteraciones)} iteración(es)."
+            titulo = f"{resultado.tipo.upper()} ENCONTRADO"
+            color_estado = tema.VERDE
+            fondo = tema.TARJETA_VERDE
+            mensaje_estado = f"Convergió en {cantidad} iteración(es)."
         else:
-            color = tema.ERROR
-            estado = (
-                f"No convergió tras {len(resultado.iteraciones)} iteración(es); "
-                "se muestra el mejor intervalo obtenido."
+            titulo = f"NO CONVERGIÓ — MEJOR APROXIMACIÓN DEL {resultado.tipo.upper()}"
+            color_estado = tema.ERROR
+            fondo = tema.TARJETA_AMBAR
+            mensaje_estado = (
+                f"NO convergió tras {cantidad} iteraciones (el máximo permitido): el intervalo sigue "
+                f"siendo más ancho que el margen de error ({resultado.tolerancia_str}). "
+                "Se muestra el centro del último intervalo."
             )
         return tarjeta_resultado(
-            f"{resultado.tipo.upper()} ENCONTRADO",
+            titulo,
             ft.Column(
                 controls=[
                     ft.Text(
@@ -148,7 +158,12 @@ def build_aurea_view(page: ft.Page):
                         color=tema.TEXTO,
                     ),
                     ft.Container(height=6),
-                    ft.Text(estado, size=13, color=tema.TEXTO_SUAVE),
+                    ft.Text(
+                        mensaje_estado,
+                        size=13,
+                        weight=ft.FontWeight.NORMAL if resultado.convergio else ft.FontWeight.BOLD,
+                        color=tema.TEXTO_SUAVE if resultado.convergio else color_estado,
+                    ),
                     ft.Container(height=6),
                     insignia(
                         f"[a, b] = [{resultado.a0_str}, {resultado.b0_str}]   ·   margen = {resultado.tolerancia_str}",
@@ -157,14 +172,14 @@ def build_aurea_view(page: ft.Page):
                 ],
                 spacing=4,
             ),
-            bgcolor=tema.TARJETA_VERDE if resultado.convergio else tema.TARJETA_AMBAR,
+            bgcolor=fondo,
             col=COL_MITAD,
         )
 
     def _tarjeta_funcion(resultado):
         return tarjeta_resultado(
             "FUNCIÓN",
-            _imagen_formula(resultado.funcion_img),
+            imagen_formula(resultado.funcion_img),
             bgcolor=tema.TARJETA_MORADA,
             col=COL_MITAD,
             esquina=icono(iconos.AUREA, size=26, color=tema.PRIMARIO),
@@ -187,14 +202,9 @@ def build_aurea_view(page: ft.Page):
         return _pagina_pestania([
             tarjeta_resultado(
                 f"GRÁFICA (el {resultado.tipo} encontrado se marca en verde)",
-                ft.Container(
-                    content=ft.Image(src=resultado.imagen_b64, fit=ft.BoxFit.CONTAIN),
-                    alignment=ft.Alignment(0, 0),
-                    height=ALTURA_TABS - 120,
-                ),
+                grafica_con_zoom(page, resultado.redibujar, resultado.x_min_grafica, resultado.x_max_grafica),
                 col=COL_COMPLETA,
             ),
-            boton_graficar_funcion(page, input_funcion),
         ])
 
     def _construir_tabs(resultado):
@@ -227,15 +237,6 @@ def build_aurea_view(page: ft.Page):
             ),
         )
 
-    def _leer_numero(campo, etiqueta):
-        texto = campo.value.strip()
-        if not texto:
-            raise ValueError(f"Ingresa un valor para «{etiqueta}».")
-        try:
-            return float(texto)
-        except ValueError:
-            raise ValueError(f"«{etiqueta}» debe ser un número (ingresaste: {texto}).")
-
     def on_resolver(e):
         mensaje_error.visible = False
 
@@ -247,9 +248,9 @@ def build_aurea_view(page: ft.Page):
             return
 
         try:
-            a = _leer_numero(input_a, "Intervalo: a")
-            b = _leer_numero(input_b, "Intervalo: b")
-            tolerancia = _leer_numero(input_tolerancia, "Margen de error")
+            a = leer_numero(input_a, "Intervalo: a")
+            b = leer_numero(input_b, "Intervalo: b")
+            tolerancia = leer_numero(input_tolerancia, "Margen de error")
             resultado = resolver_aurea(funcion_txt, a, b, tolerancia, buscar=selector_tipo.value)
             resultado_slot.content = _construir_tabs(resultado)
         except Exception as ex:
@@ -330,7 +331,7 @@ def build_aurea_view(page: ft.Page):
                 ft.Row(
                     controls=[
                         ft.Text("¿No sabes qué intervalo [a, b] elegir? Mira la función primero:", size=12, color=tema.TEXTO_SUAVE),
-                        boton_graficar_funcion(page, input_funcion, texto="Graficar función"),
+                        boton_graficar_funcion(page, input_funcion, texto="Graficar función", campo_a=input_a, campo_b=input_b),
                     ],
                     spacing=6,
                     wrap=True,
@@ -349,7 +350,7 @@ def build_aurea_view(page: ft.Page):
     )
 
     return [
-        ft.Text("MÓDULO: SECCIÓN ÁUREA", size=18, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
+        ft.Text("MÉTODO DE LA RAZÓN DORADA", size=18, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
         tarjeta_entrada,
         resultado_slot,
     ]

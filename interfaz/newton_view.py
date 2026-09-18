@@ -11,15 +11,13 @@ import libreria_grafica_hugo as ft
 from logica.metodos.newton_raphson import resolver as resolver_newton
 
 from . import iconos, tema
-from .componentes import boton_graficar_funcion, icono, insignia, tarjeta_resultado
+from .componentes import (
+    boton_graficar_funcion, grafica_con_zoom, icono, imagen_formula, insignia, leer_numero, tarjeta_resultado,
+)
 
 COL_MITAD = {"xs": 12, "md": 6}
 COL_COMPLETA = {"xs": 12}
 ALTURA_TABS = 560
-
-
-def _imagen_formula(b64, height=30):
-    return ft.Image(src=b64, height=height, fit=ft.BoxFit.CONTAIN)
 
 
 def _tabla_iteraciones(iteraciones):
@@ -42,7 +40,7 @@ def _tabla_iteraciones(iteraciones):
     return ft.DataTable(columns=columnas, rows=filas, column_spacing=24)
 
 
-def build_newton_view(page: ft.Page):
+def build_newton_view(page: ft.Page, precarga=None):
     input_funcion = ft.TextField(
         hint_text="Ej: f(x) = x**2 - 2",
         bgcolor=tema.TARJETA,
@@ -77,6 +75,10 @@ def build_newton_view(page: ft.Page):
         content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
     )
 
+    if precarga:
+        input_funcion.value = precarga.get("funcion", "")
+        input_x0.value = precarga.get("x0", "")
+
     mensaje_error = ft.Text("", size=13, color=tema.ERROR, visible=False)
 
     marcador_vacio = ft.Container(
@@ -102,28 +104,42 @@ def build_newton_view(page: ft.Page):
         )
 
     def _tarjeta_raiz(resultado):
+        cantidad = len(resultado.iteraciones)
         if resultado.convergio:
-            color = tema.VERDE
-            estado = f"Convergió en {len(resultado.iteraciones)} iteración(es)."
+            titulo = "RAÍZ ENCONTRADA"
+            color_estado = tema.VERDE
+            texto_valor = f"x ≈ {resultado.raiz_str}"
+            fondo = tema.TARJETA_VERDE
+            mensaje_estado = f"Convergió en {cantidad} iteración(es)."
         else:
-            color = tema.ERROR
-            estado = (
-                f"No convergió tras {len(resultado.iteraciones)} iteración(es); "
-                "se muestra el último valor obtenido."
+            titulo = "NO CONVERGIÓ — ÚLTIMA APROXIMACIÓN"
+            color_estado = tema.ERROR
+            texto_valor = f"x ≈ {resultado.raiz_str}  (no es una raíz confiable)"
+            fondo = tema.TARJETA_AMBAR
+            error_final = float(resultado.iteraciones[-1].error_str)
+            mensaje_estado = (
+                f"NO convergió tras {cantidad} iteraciones (el máximo permitido): el error final "
+                f"({error_final:.3e}) sigue siendo mayor que el margen de error ({resultado.tolerancia_str}). "
+                "Prueba con otro punto inicial."
             )
         return tarjeta_resultado(
-            "RAÍZ ENCONTRADA",
+            titulo,
             ft.Column(
                 controls=[
-                    ft.Text(f"x ≈ {resultado.raiz_str}", size=20, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
+                    ft.Text(texto_valor, size=20, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
                     ft.Container(height=6),
-                    ft.Text(estado, size=13, color=tema.TEXTO_SUAVE),
+                    ft.Text(
+                        mensaje_estado,
+                        size=13,
+                        weight=ft.FontWeight.NORMAL if resultado.convergio else ft.FontWeight.BOLD,
+                        color=tema.TEXTO_SUAVE if resultado.convergio else color_estado,
+                    ),
                     ft.Container(height=6),
                     insignia(f"x0 = {resultado.x0_str}   ·   margen = {resultado.tolerancia_str}", tema.ACENTO),
                 ],
                 spacing=4,
             ),
-            bgcolor=tema.TARJETA_VERDE if resultado.convergio else tema.TARJETA_AMBAR,
+            bgcolor=fondo,
             col=COL_MITAD,
         )
 
@@ -132,9 +148,9 @@ def build_newton_view(page: ft.Page):
             "FUNCIÓN Y DERIVADA",
             ft.Column(
                 controls=[
-                    _imagen_formula(resultado.funcion_img),
+                    imagen_formula(resultado.funcion_img),
                     ft.Container(height=6),
-                    _imagen_formula(resultado.derivada_img),
+                    imagen_formula(resultado.derivada_img),
                 ],
                 spacing=4,
             ),
@@ -159,15 +175,10 @@ def build_newton_view(page: ft.Page):
     def _pestania_grafica(resultado):
         return _pagina_pestania([
             tarjeta_resultado(
-                "GRÁFICA (la raíz encontrada se marca en verde)",
-                ft.Container(
-                    content=ft.Image(src=resultado.imagen_b64, fit=ft.BoxFit.CONTAIN),
-                    alignment=ft.Alignment(0, 0),
-                    height=ALTURA_TABS - 120,
-                ),
+                "GRÁFICA (la raíz obtenida se marca en verde; la curva punteada es f'(x))",
+                grafica_con_zoom(page, resultado.redibujar, resultado.x_min_grafica, resultado.x_max_grafica),
                 col=COL_COMPLETA,
             ),
-            boton_graficar_funcion(page, input_funcion),
         ])
 
     def _construir_tabs(resultado):
@@ -200,15 +211,6 @@ def build_newton_view(page: ft.Page):
             ),
         )
 
-    def _leer_numero(campo, etiqueta):
-        texto = campo.value.strip()
-        if not texto:
-            raise ValueError(f"Ingresa un valor para «{etiqueta}».")
-        try:
-            return float(texto)
-        except ValueError:
-            raise ValueError(f"«{etiqueta}» debe ser un número (ingresaste: {texto}).")
-
     def on_resolver(e):
         mensaje_error.visible = False
 
@@ -220,8 +222,8 @@ def build_newton_view(page: ft.Page):
             return
 
         try:
-            x0 = _leer_numero(input_x0, "Punto inicial (x0)")
-            tolerancia = _leer_numero(input_tolerancia, "Margen de error")
+            x0 = leer_numero(input_x0, "Punto inicial (x0)")
+            tolerancia = leer_numero(input_tolerancia, "Margen de error")
             resultado = resolver_newton(funcion_txt, x0, tolerancia)
             resultado_slot.content = _construir_tabs(resultado)
         except Exception as ex:
@@ -310,7 +312,7 @@ def build_newton_view(page: ft.Page):
     )
 
     return [
-        ft.Text("MÓDULO: NEWTON-RAPHSON", size=18, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
+        ft.Text("NEWTON-RAPHSON", size=18, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
         tarjeta_entrada,
         resultado_slot,
     ]

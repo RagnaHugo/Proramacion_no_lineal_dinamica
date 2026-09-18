@@ -6,15 +6,20 @@ Optimización de una función de una sola variable f(x):
          f''(c) > 0  -> la función es convexa ahí   -> mínimo local
          f''(c) < 0  -> la función es cóncava ahí    -> máximo local
          f''(c) = 0  -> el criterio no decide         -> indeterminado
+
+Si se indica un intervalo [a, b], solo se consideran los puntos críticos de ese tramo.
 """
 
 from dataclasses import dataclass, field
 
 import sympy as sp
 
+from logica.busqueda_en_intervalo import criticos_en_intervalo, leer_intervalo
 from logica.formula import renderizar_formula
 from logica.graficador import graficar_funcion, rango_visible
 from logica.parser import interpretar_funcion
+
+TOLERANCIA_CERO = 1e-7   # una f'' menor que esto (en valor absoluto) cuenta como 0
 
 
 def _tex(nombre):
@@ -46,7 +51,10 @@ class ResultadoCriterioSegundaDerivada:
     ecuacion_critica_str: str            # texto: "f'(x) = 0"
     valores_criticos_str: list = field(default_factory=list)  # texto por cada solución de f'(x) = 0
     puntos: list = field(default_factory=list)  # un PuntoCritico ya clasificado por cada solución
-    imagen_b64: str = ""                 # gráfica de f(x) con los puntos críticos marcados
+    intervalo_str: str = ""              # "[a, b]" si se pidió un intervalo; "" si se buscó en todos los reales
+    x_min_grafica: float = 0.0           # ventana inicial de la gráfica (extremo izquierdo)
+    x_max_grafica: float = 0.0           # ventana inicial de la gráfica (extremo derecho)
+    redibujar: object = None             # función redibujar(x_min, x_max) -> imagen PNG base64 (para el zoom)
     funcion_img: str = ""                # "f(x) = ..." con tipografía matemática (ver logica/formula.py)
     primera_derivada_img: str = ""       # "f'(x) = ..." con tipografía matemática
     segunda_derivada_img: str = ""       # "f''(x) = ..." con tipografía matemática
@@ -55,6 +63,14 @@ class ResultadoCriterioSegundaDerivada:
 
 def _clasificar_punto_critico(valor_f2):
     """A partir del signo de f''(c), decide condición / tipo / clasificación."""
+    if valor_f2.has(sp.Float):
+        # Punto crítico hallado numéricamente: por el redondeo, un valor casi cero cuenta como 0.
+        numero = float(valor_f2)
+        if numero > TOLERANCIA_CERO:
+            return "> 0", "Mínimo", "convexa"
+        if numero < -TOLERANCIA_CERO:
+            return "< 0", "Máximo", "cóncava"
+        return "= 0", "Indeterminado", "Convexa y Cóncava"
     if valor_f2.is_positive:
         return "> 0", "Mínimo", "convexa"
     if valor_f2.is_negative:
@@ -90,23 +106,28 @@ def _coordenadas_para_grafica(c, f, x):
         return None
 
 
-def resolver(funcion_txt):
+def resolver(funcion_txt, a=None, b=None):
     """
     Analiza la función: calcula derivadas, halla puntos críticos, evalúa la
-    concavidad y clasifica máximos/mínimos.
+    concavidad y clasifica máximos/mínimos. Con `a` y `b` solo considera los
+    puntos críticos dentro de [a, b] y la gráfica muestra ese tramo.
 
     Devuelve un ResultadoCriterioSegundaDerivada con cada paso ya separado
     para la interfaz, incluyendo imágenes con tipografía matemática real
     (ver logica/formula.py).
     """
+    a, b = leer_intervalo(a, b)
     nombre, x, f = interpretar_funcion(funcion_txt)
 
     # Paso 1: derivar la función.
     f1 = sp.diff(f, x)
 
     # Paso 2: igualar la primera derivada a cero y resolver -> puntos críticos.
-    criticos = sp.solve(sp.Eq(f1, 0), x)
-    criticos_reales = [c for c in criticos if getattr(c, "is_real", True)]
+    if a is None:
+        criticos = sp.solve(sp.Eq(f1, 0), x)
+        criticos_reales = [c for c in criticos if getattr(c, "is_real", True)]
+    else:
+        criticos_reales = criticos_en_intervalo(f1, x, a, b)
 
     # Paso 3: derivar otra vez, para poder evaluar la concavidad.
     f2 = sp.diff(f1, x)
@@ -128,12 +149,19 @@ def resolver(funcion_txt):
     # De acá para abajo ya no es el método: es solo armar la gráfica y las
     # imágenes con tipografía matemática para que la interfaz las muestre.
     nombre_tex = _tex(nombre)
-    xs_criticos = [coordenada[0] for coordenada in puntos_para_grafica]
-    x_min, x_max = rango_visible(f, x, xs_criticos)
-    img_b64 = graficar_funcion(
-        f, x, x_min, x_max, puntos_para_grafica,
-        etiquetas_puntos=etiquetas_para_grafica, expr_derivada=f1,
-    )
+    if a is None:
+        xs_criticos = [coordenada[0] for coordenada in puntos_para_grafica]
+        x_min, x_max = rango_visible(f, x, xs_criticos)
+        intervalo_str = ""
+    else:
+        x_min, x_max = a, b
+        intervalo_str = f"[{a:g}, {b:g}]"
+
+    def redibujar(nuevo_x_min, nuevo_x_max):
+        return graficar_funcion(
+            f, x, nuevo_x_min, nuevo_x_max, puntos_para_grafica,
+            etiquetas_puntos=etiquetas_para_grafica, expr_derivada=f1,
+        )
 
     return ResultadoCriterioSegundaDerivada(
         nombre=nombre,
@@ -144,7 +172,10 @@ def resolver(funcion_txt):
         ecuacion_critica_str=f"{f1} = 0",
         valores_criticos_str=[f"{x} = {c}" for c in criticos_reales],
         puntos=puntos,
-        imagen_b64=img_b64,
+        intervalo_str=intervalo_str,
+        x_min_grafica=x_min,
+        x_max_grafica=x_max,
+        redibujar=redibujar,
         funcion_img=renderizar_formula(f"{nombre_tex}({x_tex}) = {sp.latex(f)}"),
         primera_derivada_img=renderizar_formula(f"{nombre_tex}'({x_tex}) = {sp.latex(f1)}"),
         segunda_derivada_img=renderizar_formula(f"{nombre_tex}''({x_tex}) = {sp.latex(f2)}"),

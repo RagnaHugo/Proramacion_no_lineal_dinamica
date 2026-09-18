@@ -1,14 +1,5 @@
 """Utilidades para graficar una función de una variable como imagen PNG
 (base64), para usarlas desde cualquier método en logica/metodos/.
-
-(Se probó embeber la gráfica como canvas interactivo con
-`flet_charts.MatplotlibChartWithToolbar`, pero ese control es inestable en
-esta versión de Flet — falla al redimensionar o al cambiar de pestaña. Por
-eso quedó como imagen estática, que es 100% confiable. La interfaz igual
-puede volver a llamar a `graficar_funcion` en cualquier momento — por
-ejemplo, en una ventana emergente con la función que se está escribiendo,
-antes de resolver — así que la gráfica sigue siendo dinámica, solo que la
-recalculamos nosotros en vez de depender de un servicio externo.)
 """
 
 import base64
@@ -17,6 +8,16 @@ import io
 import numpy as np
 import sympy as sp
 from matplotlib.figure import Figure
+
+# Tamaño de la figura y posición fija de los ejes dentro de ella (fracciones
+# del total): la interfaz las usa para convertir el cursor en un valor de x.
+ANCHO_FIGURA_PULGADAS = 8.0
+ALTO_FIGURA_PULGADAS = 4.7
+ASPECTO_FIGURA = ANCHO_FIGURA_PULGADAS / ALTO_FIGURA_PULGADAS
+EJES_IZQUIERDA = 0.09
+EJES_ABAJO = 0.10
+EJES_ANCHO = 0.885
+EJES_ALTO = 0.87
 
 
 def _dominio_real(expr, var):
@@ -67,7 +68,7 @@ def rango_visible(expr, var, xs_criticos):
     return lo, hi
 
 
-def _evaluar(f_lamb, xs):
+def evaluar_en_puntos(f_lamb, xs):
     """Evalúa la función punto a punto; lo no real o no finito queda como NaN."""
     ys = np.full(xs.shape, np.nan)
     with np.errstate(all="ignore"):
@@ -107,6 +108,24 @@ def _limites_y(ys, ys_criticos):
     return y_min - margen, y_max + margen
 
 
+def _puntos_dentro_de_la_ventana(puntos, etiquetas, x_min, x_max):
+    """Se queda solo con los puntos (y sus etiquetas) cuyo x cae dentro de la
+    ventana. Al hacer zoom, un punto que quedó afuera no debe dibujarse ni
+    obligar al eje y a estirarse hasta él."""
+    tolerancia = (x_max - x_min) * 1e-9
+    puntos_visibles = []
+    etiquetas_visibles = []
+    for indice in range(len(puntos)):
+        x_punto = puntos[indice][0]
+        if x_min - tolerancia <= x_punto <= x_max + tolerancia:
+            puntos_visibles.append(puntos[indice])
+            if etiquetas and indice < len(etiquetas):
+                etiquetas_visibles.append(etiquetas[indice])
+            else:
+                etiquetas_visibles.append(None)
+    return puntos_visibles, etiquetas_visibles
+
+
 def _construir_figura(expr, var, x_min=-10, x_max=10, puntos_criticos=None,
                        etiquetas_puntos=None, expr_derivada=None):
     """Arma la Figure de matplotlib con la gráfica de la función.
@@ -117,14 +136,19 @@ def _construir_figura(expr, var, x_min=-10, x_max=10, puntos_criticos=None,
     expr_derivada: si se da, también se grafica esta expresión (la
         derivada) como una curva punteada de otro color, para ver dónde
         cruza el cero.
+
+    El eje y se recalcula cada vez a partir de lo que se ve en [x_min, x_max]:
+    por eso, al hacer zoom, la curva siempre llena bien el recuadro.
     """
     f_lamb = sp.lambdify(var, expr, modules=["numpy"])
 
     xs = np.linspace(x_min, x_max, 800)
-    ys = _evaluar(f_lamb, xs)
+    ys = evaluar_en_puntos(f_lamb, xs)
 
-    puntos_criticos = puntos_criticos or []
-    y_lo, y_hi = _limites_y(ys, [p[1] for p in puntos_criticos])
+    puntos_visibles, etiquetas_visibles = _puntos_dentro_de_la_ventana(
+        puntos_criticos or [], etiquetas_puntos, x_min, x_max,
+    )
+    y_lo, y_hi = _limites_y(ys, [punto[1] for punto in puntos_visibles])
 
     # Corta el trazo en las asíntotas: sin esto matplotlib une los dos lados
     # con una raya vertical falsa (típico en 1/x o tan(x)).
@@ -133,8 +157,8 @@ def _construir_figura(expr, var, x_min=-10, x_max=10, puntos_criticos=None,
     d = np.abs(np.diff(ys))
     ys_trazo[1:][np.isfinite(d) & (d > salto)] = np.nan
 
-    fig = Figure(figsize=(4.2, 3.6), dpi=130)
-    ax = fig.subplots()
+    fig = Figure(figsize=(ANCHO_FIGURA_PULGADAS, ALTO_FIGURA_PULGADAS), dpi=130)
+    ax = fig.add_axes([EJES_IZQUIERDA, EJES_ABAJO, EJES_ANCHO, EJES_ALTO])
     fig.patch.set_facecolor("#FFFFFF")
     ax.set_facecolor("#FFFFFF")
 
@@ -144,32 +168,32 @@ def _construir_figura(expr, var, x_min=-10, x_max=10, puntos_criticos=None,
 
     if expr_derivada is not None:
         f1_lamb = sp.lambdify(var, expr_derivada, modules=["numpy"])
-        ys1 = _evaluar(f1_lamb, xs)
+        ys1 = evaluar_en_puntos(f1_lamb, xs)
         ys1_trazo = ys1.copy()
         d1 = np.abs(np.diff(ys1))
         ys1_trazo[1:][np.isfinite(d1) & (d1 > salto)] = np.nan
         ax.plot(xs, ys1_trazo, color="#D97706", linewidth=1.5, linestyle="--", label="f'(x)")
-        ax.legend(fontsize=8, loc="best", frameon=False)
+        ax.legend(fontsize=9, loc="best", frameon=False)
 
-    etiquetas_puntos = etiquetas_puntos or [None] * len(puntos_criticos)
-    for (cx, cy), etiqueta in zip(puntos_criticos, etiquetas_puntos):
+    for indice in range(len(puntos_visibles)):
+        cx, cy = puntos_visibles[indice]
+        etiqueta = etiquetas_visibles[indice]
         ax.plot(cx, cy, "o", color="#16A34A", markersize=7)
         if etiqueta:
             ax.annotate(
                 etiqueta, (cx, cy),
                 textcoords="offset points", xytext=(8, 8),
-                fontsize=8, color="#16A34A",
+                fontsize=9, color="#16A34A",
             )
 
     ax.set_xlim(x_min, x_max)
     ax.set_ylim(y_lo, y_hi)
 
-    ax.tick_params(colors="#64748B", labelsize=8)
+    ax.tick_params(colors="#64748B", labelsize=9)
     for spine in ax.spines.values():
         spine.set_color("#E2E8F0")
     ax.grid(True, color="#F1F5F9", linewidth=0.6)
 
-    fig.tight_layout()
     return fig
 
 
@@ -179,6 +203,8 @@ def graficar_funcion(expr, var, x_min=-10, x_max=10, puntos_criticos=None,
 
     Ver `_construir_figura` para el significado de cada parámetro.
     """
+    if not x_min < x_max:
+        raise ValueError(f"La ventana de la gráfica es inválida: x mínimo ({x_min}) debe ser menor que x máximo ({x_max}).")
     fig = _construir_figura(expr, var, x_min, x_max, puntos_criticos, etiquetas_puntos, expr_derivada)
 
     buf = io.BytesIO()

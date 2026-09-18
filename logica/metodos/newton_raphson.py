@@ -5,8 +5,8 @@ Dado un punto inicial x0 y un margen de error, se repite:
     x_siguiente = x_actual - f(x_actual) / f'(x_actual)
 
 hasta que la diferencia entre dos puntos consecutivos sea menor que el
-margen de error (ya convergió), o hasta agotar el número máximo de
-iteraciones (no convergió).
+margen de error (ya convergió; es el criterio de parada principal), o hasta
+agotar el número máximo de iteraciones, 100 (no convergió).
 """
 
 from dataclasses import dataclass, field
@@ -17,7 +17,7 @@ from logica.formula import renderizar_formula
 from logica.graficador import graficar_funcion, rango_visible
 from logica.parser import interpretar_funcion
 
-MAXIMO_ITERACIONES_POR_DEFECTO = 50
+MAXIMO_ITERACIONES_POR_DEFECTO = 100
 
 
 def _tex(nombre):
@@ -49,7 +49,9 @@ class ResultadoNewtonRaphson:
     iteraciones: list = field(default_factory=list)  # una IteracionNewton por cada repetición hecha
     raiz_str: str = ""            # último x obtenido: la raíz encontrada (o el más cercano)
     convergio: bool = False       # True si el error bajó de la tolerancia antes de agotar iteraciones
-    imagen_b64: str = ""          # gráfica de f(x) con la raíz marcada
+    x_min_grafica: float = 0.0    # ventana inicial de la gráfica (extremo izquierdo)
+    x_max_grafica: float = 0.0    # ventana inicial de la gráfica (extremo derecho)
+    redibujar: object = None      # función redibujar(x_min, x_max) -> imagen PNG base64 (para el zoom)
     funcion_img: str = ""         # "f(x) = ..." con tipografía matemática (ver logica/formula.py)
     derivada_img: str = ""        # "f'(x) = ..." con tipografía matemática
 
@@ -118,10 +120,12 @@ def resolver(funcion_txt, x0, tolerancia=1e-6, max_iteraciones=MAXIMO_ITERACIONE
 
     x_min, x_max = rango_visible(f, x, [raiz])
     etiqueta_raiz = f"({raiz:.2f}, {valor_en_raiz:.2f})"
-    img_b64 = graficar_funcion(
-        f, x, x_min, x_max, [(raiz, valor_en_raiz)],
-        etiquetas_puntos=[etiqueta_raiz], expr_derivada=f1,
-    )
+
+    def redibujar(nuevo_x_min, nuevo_x_max):
+        return graficar_funcion(
+            f, x, nuevo_x_min, nuevo_x_max, [(raiz, valor_en_raiz)],
+            etiquetas_puntos=[etiqueta_raiz], expr_derivada=f1,
+        )
 
     return ResultadoNewtonRaphson(
         nombre=nombre,
@@ -133,7 +137,9 @@ def resolver(funcion_txt, x0, tolerancia=1e-6, max_iteraciones=MAXIMO_ITERACIONE
         iteraciones=iteraciones,
         raiz_str=f"{raiz:.6f}",
         convergio=convergio,
-        imagen_b64=img_b64,
+        x_min_grafica=x_min,
+        x_max_grafica=x_max,
+        redibujar=redibujar,
         funcion_img=renderizar_formula(f"{nombre_tex}({x_tex}) = {sp.latex(f)}"),
         derivada_img=renderizar_formula(f"{nombre_tex}'({x_tex}) = {sp.latex(f1)}"),
     )

@@ -1,8 +1,13 @@
 """Método: búsqueda de la sección áurea (razón dorada).
 
 Encuentra el mínimo o el máximo de f(x) dentro de un intervalo [a, b],
-achicando el intervalo de a poco usando la razón áurea (φ ≈ 0.618) hasta
-que su ancho sea menor que el margen de error.
+achicando el intervalo de a poco usando la razón áurea R = φ ≈ 0.618 hasta
+que su ancho sea menor que el margen de error. En cada iteración:
+
+    x1 = (1 - R)·(b - a) + a          x2 = R·(b - a) + a
+
+    Minimizar:  f(x1) < f(x2) -> [a, x2]     f(x1) > f(x2) -> [x1, b]
+    Maximizar:  f(x1) < f(x2) -> [x1, b]     f(x1) > f(x2) -> [a, x2]
 """
 
 from dataclasses import dataclass, field
@@ -24,16 +29,16 @@ def _tex(nombre):
 
 @dataclass
 class IteracionAurea:
-    """Una fila de la tabla de iteraciones: el intervalo antes de
-    achicarlo y los dos puntos interiores que se compararon."""
+    """Una fila de la tabla de iteraciones: el intervalo con el que EMPIEZA
+    la iteración y los dos puntos interiores que se compararon."""
     n: int                # número de la iteración (1, 2, 3, ...)
-    a_str: str              # extremo izquierdo del intervalo en esta iteración
-    b_str: str              # extremo derecho del intervalo en esta iteración
+    a_str: str              # a al empezar la iteración (en la fila 1, el a ingresado)
+    b_str: str              # b al empezar la iteración (en la fila 1, el b ingresado)
     x1_str: str               # primer punto interior (más cerca de a)
     x2_str: str               # segundo punto interior (más cerca de b)
     f_x1_str: str               # f(x1)
     f_x2_str: str               # f(x2)
-    descartado_str: str           # qué lado del intervalo se descartó
+    decision_str: str             # la comparación de f(x1) con f(x2) y el intervalo que se toma
 
 
 @dataclass
@@ -51,7 +56,9 @@ class ResultadoSeccionAurea:
     x_optimo_str: str = ""       # punto donde se encontró el óptimo (centro del intervalo final)
     valor_optimo_str: str = ""   # f(x_optimo)
     convergio: bool = False      # True si el intervalo bajó de la tolerancia antes de agotar iteraciones
-    imagen_b64: str = ""         # gráfica de f(x) con el óptimo marcado
+    x_min_grafica: float = 0.0   # ventana inicial de la gráfica (extremo izquierdo)
+    x_max_grafica: float = 0.0   # ventana inicial de la gráfica (extremo derecho)
+    redibujar: object = None     # función redibujar(x_min, x_max) -> imagen PNG base64 (para el zoom)
     funcion_img: str = ""        # "f(x) = ..." con tipografía matemática (ver logica/formula.py)
 
 
@@ -90,30 +97,39 @@ def resolver(funcion_txt, a, b, tolerancia=1e-4, buscar="min", max_iteraciones=M
 
     for numero_iteracion in range(1, max_iteraciones + 1):
         # Paso 1: ubicar los dos puntos interiores con la razón áurea.
-        x1 = b - RAZON_AUREA * (b - a)
-        x2 = a + RAZON_AUREA * (b - a)
+        x1 = (1 - RAZON_AUREA) * (b - a) + a
+        x2 = RAZON_AUREA * (b - a) + a
 
         valor_x1 = _valor_numerico(f_lamb, x1)
         valor_x2 = _valor_numerico(f_lamb, x2)
 
-        # Paso 2: descartar el lado del intervalo donde no puede estar el
-        # óptimo, según cuál de los dos puntos es mejor.
+        a_inicio, b_inicio = a, b
+
+        if valor_x1 < valor_x2:
+            comparacion = "<"
+        elif valor_x1 > valor_x2:
+            comparacion = ">"
+        else:
+            comparacion = "="
+
+        # Paso 2: según cuál de los dos puntos es mejor, se toma [a, x2]
+        # (se reemplaza b) o [x1, b] (se reemplaza a).
         if es_mejor(valor_x1, valor_x2):
-            descartado_str = f"se descarta [{x2:.6f}, {b:.6f}]"
+            decision_str = f"f(x1) {comparacion} f(x2)  →  [a, x2] = [{a:.6f}, {x2:.6f}]"
             b = x2
         else:
-            descartado_str = f"se descarta [{a:.6f}, {x1:.6f}]"
+            decision_str = f"f(x1) {comparacion} f(x2)  →  [x1, b] = [{x1:.6f}, {b:.6f}]"
             a = x1
 
         iteraciones.append(IteracionAurea(
             n=numero_iteracion,
-            a_str=f"{a:.6f}",
-            b_str=f"{b:.6f}",
+            a_str=f"{a_inicio:.6f}",
+            b_str=f"{b_inicio:.6f}",
             x1_str=f"{x1:.6f}",
             x2_str=f"{x2:.6f}",
             f_x1_str=f"{valor_x1:.6f}",
             f_x2_str=f"{valor_x2:.6f}",
-            descartado_str=descartado_str,
+            decision_str=decision_str,
         ))
 
         # Paso 3: repetir hasta que el intervalo sea más angosto que la
@@ -125,12 +141,15 @@ def resolver(funcion_txt, a, b, tolerancia=1e-4, buscar="min", max_iteraciones=M
     x_optimo = (a + b) / 2
     valor_optimo = _valor_numerico(f_lamb, x_optimo)
 
-    x_min, x_max = a - (b - a), b + (b - a)
+    margen = (b0 - a0) * 0.05
+    x_min, x_max = a0 - margen, b0 + margen
     etiqueta_optimo = f"({x_optimo:.2f}, {valor_optimo:.2f})"
-    img_b64 = graficar_funcion(
-        f, x, x_min, x_max, [(x_optimo, valor_optimo)],
-        etiquetas_puntos=[etiqueta_optimo],
-    )
+
+    def redibujar(nuevo_x_min, nuevo_x_max):
+        return graficar_funcion(
+            f, x, nuevo_x_min, nuevo_x_max, [(x_optimo, valor_optimo)],
+            etiquetas_puntos=[etiqueta_optimo],
+        )
 
     nombre_tex = _tex(nombre)
     x_tex = sp.latex(x)
@@ -147,6 +166,8 @@ def resolver(funcion_txt, a, b, tolerancia=1e-4, buscar="min", max_iteraciones=M
         x_optimo_str=f"{x_optimo:.6f}",
         valor_optimo_str=f"{valor_optimo:.6f}",
         convergio=convergio,
-        imagen_b64=img_b64,
+        x_min_grafica=x_min,
+        x_max_grafica=x_max,
+        redibujar=redibujar,
         funcion_img=renderizar_formula(f"{nombre_tex}({x_tex}) = {sp.latex(f)}"),
     )

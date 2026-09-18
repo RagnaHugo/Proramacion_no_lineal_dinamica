@@ -5,7 +5,8 @@ variable con tres métodos (criterio de la 2ª derivada, Newton-Raphson y
 sección áurea). Cada uno grafica el resultado con más detalle (el punto
 hallado y, cuando aplica, la curva de la derivada) y deja graficar la
 función en una ventana emergente antes de resolver, para elegir un buen
-punto inicial o intervalo.
+punto inicial o intervalo. Las gráficas tienen zoom (rueda del mouse o botones
++ − ◀ ▶) y el criterio de la 2ª derivada acepta un intervalo [a, b] opcional.
 
 ## Requisitos
 
@@ -98,6 +99,7 @@ logica/                    # matemática pura (sin nada de interfaz)
   parser.py                #   interpreta el texto de la función
   graficador.py             #   arma la gráfica de una función (compartido por los métodos)
   formula.py                 #   tipografía matemática (LaTeX -> imagen)
+  busqueda_en_intervalo.py    #   puntos críticos dentro de un intervalo [a, b]
   metodos/                  #   un archivo por método, cada uno con su función resolver(...)
     criterio_segunda_derivada.py  #   deriva, resuelve puntos críticos, clasifica
     newton_raphson.py              #   halla una raíz de f(x) = 0 por iteración

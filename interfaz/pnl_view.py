@@ -1,5 +1,8 @@
 """Vista: Módulo PNL — ingresar función, resolver y ver el análisis.
 
+Se puede indicar un intervalo [a, b] (opcional): entonces solo se buscan y
+clasifican los puntos críticos dentro de él y la gráfica muestra ese tramo.
+
 El resultado se organiza en pestañas (Resumen / Procedimiento / Gráfica).
 Dentro de "Resumen" las tarjetas van numeradas para que se lea como una
 secuencia de pasos. Cada pestaña tiene su propio scroll interno, así nada
@@ -12,7 +15,10 @@ from logica.formula import renderizar_formula
 from logica.metodos.criterio_segunda_derivada import resolver as resolver_pnl
 
 from . import iconos, tema
-from .componentes import boton_graficar_funcion, icono, insignia, insignia_circular, tarjeta_resultado
+from .componentes import (
+    boton_graficar_funcion, grafica_con_zoom, icono, imagen_formula, insignia, insignia_circular, leer_numero,
+    tarjeta_resultado,
+)
 
 COL_MITAD = {"xs": 12, "md": 6}
 COL_COMPLETA = {"xs": 12}
@@ -25,11 +31,7 @@ _IMG_DDX = renderizar_formula(r"\frac{d}{dx}", color=tema.TEXTO_SUAVE, fontsize=
 _IMG_D2DX2 = renderizar_formula(r"\frac{d^2}{dx^2}", color=tema.TEXTO_SUAVE, fontsize=24)
 
 
-def _imagen_formula(b64, height=30):
-    return ft.Image(src=b64, height=height, fit=ft.BoxFit.CONTAIN)
-
-
-def build_pnl_view(page: ft.Page):
+def build_pnl_view(page: ft.Page, precarga=None):
     input_funcion = ft.TextField(
         hint_text="Ej: f(x) = x**2 - 4*x + 3",
         bgcolor=tema.TARJETA,
@@ -41,6 +43,33 @@ def build_pnl_view(page: ft.Page):
         expand=True,
     )
 
+    input_a = ft.TextField(
+        label="Intervalo: a (opcional)",
+        hint_text="Ej: 0",
+        bgcolor=tema.TARJETA,
+        border_color=tema.BORDE,
+        color=tema.TEXTO,
+        border_radius=10,
+        height=tema.ALTURA_CONTROL,
+        content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
+    )
+
+    input_b = ft.TextField(
+        label="Intervalo: b (opcional)",
+        hint_text="Ej: 10",
+        bgcolor=tema.TARJETA,
+        border_color=tema.BORDE,
+        color=tema.TEXTO,
+        border_radius=10,
+        height=tema.ALTURA_CONTROL,
+        content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
+    )
+
+    if precarga:
+        input_funcion.value = precarga.get("funcion", "")
+        input_a.value = precarga.get("a", "")
+        input_b.value = precarga.get("b", "")
+
     mensaje_error = ft.Text("", size=13, color=tema.ERROR, visible=False)
 
     marcador_vacio = ft.Container(
@@ -49,7 +78,7 @@ def build_pnl_view(page: ft.Page):
         border_radius=12,
         padding=ft.Padding.all(24),
         content=ft.Text(
-            "Ingresa una función y presiona “Resolver función” para ver el análisis.",
+            "Ingresa una función (y, si quieres, un intervalo [a, b]) y presiona “Resolver función” para ver el análisis.",
             size=13,
             color=tema.TEXTO_SUAVE,
         ),
@@ -115,7 +144,7 @@ def build_pnl_view(page: ft.Page):
                     ft.Column(
                         controls=[
                             ft.Text(f"{punto.tipo.upper()} LOCAL", size=13, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
-                            _imagen_formula(punto.punto_img, height=22),
+                            imagen_formula(punto.punto_img, height=22),
                         ],
                         spacing=4,
                     ),
@@ -132,17 +161,27 @@ def build_pnl_view(page: ft.Page):
         punto crítico encontrado, o un texto si no hubo ninguno."""
         if resultado.puntos:
             imagenes_valores = [
-                _imagen_formula(p.valor_critico_img, height=24) for p in resultado.puntos
+                imagen_formula(p.valor_critico_img, height=24) for p in resultado.puntos
+            ]
+        elif resultado.intervalo_str:
+            imagenes_valores = [
+                ft.Text(f"No hay puntos críticos dentro de {resultado.intervalo_str}.", size=13, color=tema.TEXTO_SUAVE)
             ]
         else:
             imagenes_valores = [
                 ft.Text("No se encontraron valores críticos reales.", size=13, color=tema.TEXTO_SUAVE)
             ]
 
+        if resultado.intervalo_str:
+            alcance = f"Solo dentro del intervalo {resultado.intervalo_str}"
+        else:
+            alcance = "En todos los números reales"
+
         return ft.Column(
             controls=[
+                ft.Text(alcance, size=11, weight=ft.FontWeight.BOLD, color=tema.ACENTO),
                 ft.Text("Igualando la primera derivada a cero:", size=12, color=tema.TEXTO_SUAVE),
-                _imagen_formula(resultado.ecuacion_critica_img, height=26),
+                imagen_formula(resultado.ecuacion_critica_img, height=26),
                 ft.Container(height=6),
                 *imagenes_valores,
                 ft.Container(height=8),
@@ -162,7 +201,7 @@ def build_pnl_view(page: ft.Page):
         tarjetas = [
             tarjeta_resultado(
                 f"{siguiente_numero()}. FUNCIÓN",
-                _imagen_formula(resultado.funcion_img),
+                imagen_formula(resultado.funcion_img),
                 bgcolor=tema.TARJETA_MORADA,
                 col=COL_MITAD,
                 height=ALTURA_TARJETA_RESUMEN,
@@ -170,19 +209,19 @@ def build_pnl_view(page: ft.Page):
             ),
             tarjeta_resultado(
                 f"{siguiente_numero()}. PRIMERA DERIVADA",
-                _imagen_formula(resultado.primera_derivada_img),
+                imagen_formula(resultado.primera_derivada_img),
                 bgcolor=tema.TARJETA_MORADA,
                 col=COL_MITAD,
                 height=ALTURA_TARJETA_RESUMEN,
-                esquina=_imagen_formula(_IMG_DDX, height=38),
+                esquina=imagen_formula(_IMG_DDX, height=38),
             ),
             tarjeta_resultado(
                 f"{siguiente_numero()}. SEGUNDA DERIVADA",
-                _imagen_formula(resultado.segunda_derivada_img),
+                imagen_formula(resultado.segunda_derivada_img),
                 bgcolor=tema.TARJETA_AMBAR,
                 col=COL_MITAD,
                 height=ALTURA_TARJETA_RESUMEN,
-                esquina=_imagen_formula(_IMG_D2DX2, height=38),
+                esquina=imagen_formula(_IMG_D2DX2, height=38),
             ),
             tarjeta_resultado(
                 f"{siguiente_numero()}. VALORES CRÍTICOS",
@@ -204,12 +243,12 @@ def build_pnl_view(page: ft.Page):
         """Fila del paso 2: ecuación f'(x) = 0 seguida de sus soluciones,
         o un texto si no hubo valores críticos reales."""
         controles = [
-            _imagen_formula(resultado.ecuacion_critica_img, height=24),
+            imagen_formula(resultado.ecuacion_critica_img, height=24),
             ft.Text("→", size=16, color=tema.TEXTO_SUAVE),
         ]
         if resultado.puntos:
             for punto in resultado.puntos:
-                controles.append(_imagen_formula(punto.valor_critico_img, height=22))
+                controles.append(imagen_formula(punto.valor_critico_img, height=22))
         else:
             controles.append(ft.Text("sin valores críticos reales", size=14, color=tema.TEXTO_SUAVE))
 
@@ -218,13 +257,18 @@ def build_pnl_view(page: ft.Page):
     def _pestania_procedimiento(resultado):
         bloques = [
             ft.Text("Paso 1 — Derivar la función", size=13, weight=ft.FontWeight.BOLD, color=tema.ACENTO),
-            _imagen_formula(resultado.primera_derivada_img),
+            imagen_formula(resultado.primera_derivada_img),
             ft.Container(height=4),
             ft.Text("Paso 2 — Igualar la primera derivada a cero", size=13, weight=ft.FontWeight.BOLD, color=tema.ACENTO),
+            ft.Text(
+                f"Se buscan solo las soluciones dentro del intervalo {resultado.intervalo_str}."
+                if resultado.intervalo_str else "Se buscan las soluciones en todos los números reales.",
+                size=12, color=tema.TEXTO_SUAVE, italic=True,
+            ),
             _fila_paso_2(resultado),
             ft.Container(height=4),
             ft.Text("Paso 3 — Calcular la segunda derivada", size=13, weight=ft.FontWeight.BOLD, color=tema.ACENTO),
-            _imagen_formula(resultado.segunda_derivada_img),
+            imagen_formula(resultado.segunda_derivada_img),
             ft.Container(height=4),
         ]
 
@@ -242,7 +286,7 @@ def build_pnl_view(page: ft.Page):
             bloques.append(
                 ft.Row(
                     controls=[
-                        _imagen_formula(punto.valor_critico_img, height=20),
+                        imagen_formula(punto.valor_critico_img, height=20),
                         ft.Text(f": f''(x) {punto.condicion}  →  {explicacion}", size=14, color=tema.TEXTO_SUAVE),
                     ],
                     spacing=8,
@@ -275,17 +319,16 @@ def build_pnl_view(page: ft.Page):
         ])
 
     def _pestania_grafica(resultado):
+        if resultado.intervalo_str:
+            titulo = f"GRÁFICA en el intervalo {resultado.intervalo_str} (con el zoom puedes salirte de él)"
+        else:
+            titulo = "GRÁFICA"
         return _pagina_pestania([
             tarjeta_resultado(
-                "GRÁFICA",
-                ft.Container(
-                    content=ft.Image(src=resultado.imagen_b64, fit=ft.BoxFit.CONTAIN),
-                    alignment=ft.Alignment(0, 0),
-                    height=ALTURA_TABS - 120,
-                ),
+                titulo,
+                grafica_con_zoom(page, resultado.redibujar, resultado.x_min_grafica, resultado.x_max_grafica),
                 col=COL_COMPLETA,
             ),
-            boton_graficar_funcion(page, input_funcion),
         ])
 
     def _construir_tabs(resultado):
@@ -318,6 +361,16 @@ def build_pnl_view(page: ft.Page):
             ),
         )
 
+    def _leer_intervalo_opcional():
+        """(a, b) si se escribió un intervalo; (None, None) si ambos campos están vacíos."""
+        hay_a = bool(input_a.value.strip())
+        hay_b = bool(input_b.value.strip())
+        if not hay_a and not hay_b:
+            return None, None
+        if hay_a != hay_b:
+            raise ValueError("Ingresa los dos extremos del intervalo, o deja ambos vacíos para buscar en todos los reales.")
+        return leer_numero(input_a, "Intervalo: a"), leer_numero(input_b, "Intervalo: b")
+
     def on_resolver(e):
         txt = input_funcion.value.strip()
         mensaje_error.visible = False
@@ -327,7 +380,8 @@ def build_pnl_view(page: ft.Page):
             page.update()
             return
         try:
-            resultado = resolver_pnl(txt)
+            a, b = _leer_intervalo_opcional()
+            resultado = resolver_pnl(txt, a, b)
             resultado_slot.content = _construir_tabs(resultado)
         except Exception as ex:
             mensaje_error.value = f"Error al procesar la función: {ex}"
@@ -336,6 +390,8 @@ def build_pnl_view(page: ft.Page):
 
     def on_limpiar(e):
         input_funcion.value = ""
+        input_a.value = ""
+        input_b.value = ""
         mensaje_error.visible = False
         resultado_slot.content = marcador_vacio
         page.update()
@@ -382,16 +438,27 @@ def build_pnl_view(page: ft.Page):
                 ),
                 ft.ResponsiveRow(
                     controls=[
-                        ft.Container(col={"xs": 12, "sm": 8}, content=input_funcion),
-                        ft.Container(col={"xs": 12, "sm": 4}, content=boton_resolver),
+                        ft.Container(col={"xs": 12, "sm": 6}, content=input_funcion),
+                        ft.Container(col={"xs": 6, "sm": 3}, content=input_a),
+                        ft.Container(col={"xs": 6, "sm": 3}, content=input_b),
                     ],
                     spacing=10,
                     run_spacing=10,
                     vertical_alignment=ft.CrossAxisAlignment.START,
                 ),
+                ft.Row(
+                    controls=[
+                        ft.Text("Con seno o coseno conviene indicar un intervalo. ¿No sabes cuál? Mira la función primero:", size=12, color=tema.TEXTO_SUAVE),
+                        boton_graficar_funcion(page, input_funcion, texto="Graficar función", campo_a=input_a, campo_b=input_b),
+                    ],
+                    spacing=6,
+                    wrap=True,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                boton_resolver,
                 mensaje_error,
                 ft.Text(
-                    "Ejemplos:  f(x) = x**2 - 4*x + 3     C(x) = ln(x) + sqrt(x)     P(t) = t**3 - 6*t",
+                    "Ejemplos:  f(x) = x**2 - 4*x + 3     C(x) = ln(x) + sqrt(x)     f(x) = sin(x)  con intervalo [0, 10]",
                     size=11,
                     color=tema.TEXTO_SUAVE,
                 ),
@@ -401,7 +468,7 @@ def build_pnl_view(page: ft.Page):
     )
 
     return [
-        ft.Text("MÓDULO: PROGRAMACIÓN NO LINEAL", size=18, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
+        ft.Text("CRITERIO DE LA 2ª DERIVADA", size=18, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
         tarjeta_entrada,
         resultado_slot,
     ]

@@ -11,6 +11,7 @@ from . import navegacion, tema
 from .aurea_view import build_aurea_view
 from .componentes import envoltura_contenido
 from .concavas_view import build_concavas_view
+from .gradiente_view import build_gradiente_view
 from .informacion_view import build_informacion_view
 from .inicio_view import build_inicio_view
 from .newton_view import build_newton_view
@@ -57,6 +58,8 @@ def build_shell(page: ft.Page, activo="inicio", precarga=None):
         controles = build_aurea_view(page, precarga)
     elif activo == "newton":
         controles = build_newton_view(page, precarga)
+    elif activo == "gradiente":
+        controles = build_gradiente_view(page, precarga)
     elif activo == "informacion":
         controles = build_informacion_view()
     else:

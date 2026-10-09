@@ -32,11 +32,13 @@ ARBOL = [
             {
                 "etiqueta": "Funciones de varias variables",
                 "icono": iconos.LOGO,
-                "proximamente": True,
+                "destino": "gradiente",
                 "hijos": [
                     {
                         "etiqueta": "Sin restricciones",
+                        "destino": "gradiente",
                         "hijos": [
+                            {"id": "gradiente", "etiqueta": "Gradiente y Hessiano"},
                             {"id": "lagrange_sin", "etiqueta": "Multiplicadores de Lagrange"},
                             {"id": "kkt_sin", "etiqueta": "Teoremas de Karush-Kuhn-Tucker"},
                         ],

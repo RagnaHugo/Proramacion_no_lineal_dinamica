@@ -26,5 +26,6 @@ FLECHA_IZQUIERDA = "arrow-left"
 AJUSTES = "settings"
 IDEA = "lightbulb"
 CALCULADORA = "calculator"
+CALCULO = CALCULADORA
 SOL = "sun"
 LUNA = "moon"

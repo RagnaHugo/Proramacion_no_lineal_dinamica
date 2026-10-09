@@ -31,7 +31,16 @@ EJEMPLOS = [
 ]
 
 
+_estado_guardado = {
+    "funcion": "",
+    "resultado": None,
+}
+
+
 def build_gradiente_view(page: ft.Page, precarga=None):
+    def _guardar_campos(e=None):
+        _estado_guardado["funcion"] = input_funcion.value
+
     input_funcion = ft.TextField(
         hint_text="Ej: f(x1, x2) = 2*x1^2 + 3*x2^2 - 8*x1 - 12*x2",
         bgcolor=tema.TARJETA,
@@ -41,10 +50,15 @@ def build_gradiente_view(page: ft.Page, precarga=None):
         height=tema.ALTURA_CONTROL,
         content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
         expand=True,
+        on_change=_guardar_campos,
     )
 
     if precarga:
         input_funcion.value = precarga.get("funcion", "")
+        _estado_guardado["funcion"] = input_funcion.value
+        _estado_guardado["resultado"] = None
+    elif _estado_guardado["funcion"]:
+        input_funcion.value = _estado_guardado["funcion"]
 
     mensaje_error = ft.Text("", size=13, color=tema.ERROR, visible=False)
 
@@ -83,6 +97,11 @@ def build_gradiente_view(page: ft.Page, precarga=None):
     )
 
     resultado_slot = ft.Container(content=marcador_vacio)
+    if _estado_guardado.get("resultado") is not None:
+        try:
+            resultado_slot.content = _construir_tabs(_estado_guardado["resultado"])
+        except Exception:
+            _estado_guardado["resultado"] = None
 
     def _pagina_pestania(controles):
         """Contenido de una pestaña: alto fijo (ALTURA_TABS) con scroll vertical propio."""
@@ -482,6 +501,7 @@ def build_gradiente_view(page: ft.Page, precarga=None):
     # ---------------------------------------------------------------- EVENTOS
     def on_resolver(e=None):
         txt = input_funcion.value.strip()
+        _guardar_campos()
         if not txt:
             mensaje_error.value = "Por favor, ingresa una función multivariable antes de resolver."
             mensaje_error.visible = True
@@ -492,14 +512,18 @@ def build_gradiente_view(page: ft.Page, precarga=None):
         mensaje_error.visible = False
         try:
             resultado = resolver_gradiente(txt)
+            _estado_guardado["resultado"] = resultado
             resultado_slot.content = _construir_tabs(resultado)
         except Exception as ex:
+            _estado_guardado["resultado"] = None
             mensaje_error.value = f"Error al procesar la función: {ex}"
             mensaje_error.visible = True
         page.update()
 
     def on_limpiar(e=None):
         input_funcion.value = ""
+        _estado_guardado["funcion"] = ""
+        _estado_guardado["resultado"] = None
         mensaje_error.visible = False
         resultado_slot.content = marcador_vacio
         page.update()
@@ -507,6 +531,8 @@ def build_gradiente_view(page: ft.Page, precarga=None):
     def cargar_ejemplo(formula_ejemplo):
         def handler(e):
             input_funcion.value = formula_ejemplo
+            _estado_guardado["funcion"] = formula_ejemplo
+            _estado_guardado["resultado"] = None
             on_resolver()
         return handler
 

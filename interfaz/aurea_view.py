@@ -44,7 +44,24 @@ def _tabla_iteraciones(iteraciones):
     return ft.DataTable(columns=columnas, rows=filas, column_spacing=20)
 
 
+_estado_guardado = {
+    "funcion": "",
+    "a": "",
+    "b": "",
+    "tolerancia": "0.0001",
+    "buscar": "min",
+    "resultado": None,
+}
+
+
 def build_aurea_view(page: ft.Page, precarga=None):
+    def _guardar_campos(e=None):
+        _estado_guardado["funcion"] = input_funcion.value
+        _estado_guardado["a"] = input_a.value
+        _estado_guardado["b"] = input_b.value
+        _estado_guardado["tolerancia"] = input_tolerancia.value
+        _estado_guardado["buscar"] = selector_tipo.value
+
     input_funcion = ft.TextField(
         hint_text="Ej: f(x) = (x - 2)**2 + 1",
         bgcolor=tema.TARJETA,
@@ -54,6 +71,7 @@ def build_aurea_view(page: ft.Page, precarga=None):
         height=tema.ALTURA_CONTROL,
         content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
         expand=True,
+        on_change=_guardar_campos,
     )
 
     input_a = ft.TextField(
@@ -65,6 +83,7 @@ def build_aurea_view(page: ft.Page, precarga=None):
         border_radius=10,
         height=tema.ALTURA_CONTROL,
         content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
+        on_change=_guardar_campos,
     )
 
     input_b = ft.TextField(
@@ -76,11 +95,12 @@ def build_aurea_view(page: ft.Page, precarga=None):
         border_radius=10,
         height=tema.ALTURA_CONTROL,
         content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
+        on_change=_guardar_campos,
     )
 
     input_tolerancia = ft.TextField(
         label="Margen de error",
-        value="0.0001",
+        value=_estado_guardado["tolerancia"] or "0.0001",
         hint_text="Ej: 0.0001",
         bgcolor=tema.TARJETA,
         border_color=tema.BORDE,
@@ -88,10 +108,12 @@ def build_aurea_view(page: ft.Page, precarga=None):
         border_radius=10,
         height=tema.ALTURA_CONTROL,
         content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
+        on_change=_guardar_campos,
     )
 
     selector_tipo = ft.RadioGroup(
-        value="min",
+        value=_estado_guardado["buscar"] or "min",
+        on_change=_guardar_campos,
         content=ft.Row(
             controls=[
                 ft.Radio(value="min", label="Buscar mínimo", label_style=ft.TextStyle(color=tema.TEXTO)),
@@ -106,6 +128,19 @@ def build_aurea_view(page: ft.Page, precarga=None):
         input_a.value = precarga.get("a", "")
         input_b.value = precarga.get("b", "")
         selector_tipo.value = precarga.get("buscar", "min")
+        _guardar_campos()
+        _estado_guardado["resultado"] = None
+    else:
+        if _estado_guardado["funcion"]:
+            input_funcion.value = _estado_guardado["funcion"]
+        if _estado_guardado["a"]:
+            input_a.value = _estado_guardado["a"]
+        if _estado_guardado["b"]:
+            input_b.value = _estado_guardado["b"]
+        if _estado_guardado["tolerancia"]:
+            input_tolerancia.value = _estado_guardado["tolerancia"]
+        if _estado_guardado["buscar"]:
+            selector_tipo.value = _estado_guardado["buscar"]
 
     mensaje_error = ft.Text("", size=13, color=tema.ERROR, visible=False)
 
@@ -123,6 +158,11 @@ def build_aurea_view(page: ft.Page, precarga=None):
     )
 
     resultado_slot = ft.Container(content=marcador_vacio)
+    if _estado_guardado.get("resultado") is not None:
+        try:
+            resultado_slot.content = _construir_tabs(_estado_guardado["resultado"])
+        except Exception:
+            _estado_guardado["resultado"] = None
 
     def _pagina_pestania(controles):
         """Contenido de una pestaña: alto fijo (ALTURA_TABS) con scroll propio."""
@@ -237,7 +277,8 @@ def build_aurea_view(page: ft.Page, precarga=None):
             ),
         )
 
-    def on_resolver(e):
+    def on_resolver(e=None):
+        _guardar_campos()
         mensaje_error.visible = False
 
         funcion_txt = input_funcion.value.strip()
@@ -252,19 +293,27 @@ def build_aurea_view(page: ft.Page, precarga=None):
             b = leer_numero(input_b, "Intervalo: b")
             tolerancia = leer_numero(input_tolerancia, "Margen de error")
             resultado = resolver_aurea(funcion_txt, a, b, tolerancia, buscar=selector_tipo.value)
+            _estado_guardado["resultado"] = resultado
             resultado_slot.content = _construir_tabs(resultado)
         except Exception as ex:
+            _estado_guardado["resultado"] = None
             mensaje_error.value = f"Error al procesar la función: {ex}"
             mensaje_error.visible = True
 
         page.update()
 
-    def on_limpiar(e):
+    def on_limpiar(e=None):
         input_funcion.value = ""
         input_a.value = ""
         input_b.value = ""
         input_tolerancia.value = "0.0001"
         selector_tipo.value = "min"
+        _estado_guardado["funcion"] = ""
+        _estado_guardado["a"] = ""
+        _estado_guardado["b"] = ""
+        _estado_guardado["tolerancia"] = "0.0001"
+        _estado_guardado["buscar"] = "min"
+        _estado_guardado["resultado"] = None
         mensaje_error.visible = False
         resultado_slot.content = marcador_vacio
         page.update()

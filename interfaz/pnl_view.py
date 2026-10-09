@@ -31,7 +31,20 @@ _IMG_DDX = renderizar_formula(r"\frac{d}{dx}", color=tema.TEXTO_SUAVE, fontsize=
 _IMG_D2DX2 = renderizar_formula(r"\frac{d^2}{dx^2}", color=tema.TEXTO_SUAVE, fontsize=24)
 
 
+_estado_guardado = {
+    "funcion": "",
+    "a": "",
+    "b": "",
+    "resultado": None,
+}
+
+
 def build_pnl_view(page: ft.Page, precarga=None):
+    def _guardar_campos(e=None):
+        _estado_guardado["funcion"] = input_funcion.value
+        _estado_guardado["a"] = input_a.value
+        _estado_guardado["b"] = input_b.value
+
     input_funcion = ft.TextField(
         hint_text="Ej: f(x) = x**2 - 4*x + 3",
         bgcolor=tema.TARJETA,
@@ -41,6 +54,7 @@ def build_pnl_view(page: ft.Page, precarga=None):
         height=tema.ALTURA_CONTROL,
         content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
         expand=True,
+        on_change=_guardar_campos,
     )
 
     input_a = ft.TextField(
@@ -52,6 +66,7 @@ def build_pnl_view(page: ft.Page, precarga=None):
         border_radius=10,
         height=tema.ALTURA_CONTROL,
         content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
+        on_change=_guardar_campos,
     )
 
     input_b = ft.TextField(
@@ -63,12 +78,22 @@ def build_pnl_view(page: ft.Page, precarga=None):
         border_radius=10,
         height=tema.ALTURA_CONTROL,
         content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
+        on_change=_guardar_campos,
     )
 
     if precarga:
         input_funcion.value = precarga.get("funcion", "")
         input_a.value = precarga.get("a", "")
         input_b.value = precarga.get("b", "")
+        _guardar_campos()
+        _estado_guardado["resultado"] = None
+    else:
+        if _estado_guardado["funcion"]:
+            input_funcion.value = _estado_guardado["funcion"]
+        if _estado_guardado["a"]:
+            input_a.value = _estado_guardado["a"]
+        if _estado_guardado["b"]:
+            input_b.value = _estado_guardado["b"]
 
     mensaje_error = ft.Text("", size=13, color=tema.ERROR, visible=False)
 
@@ -85,6 +110,11 @@ def build_pnl_view(page: ft.Page, precarga=None):
     )
 
     resultado_slot = ft.Container(content=marcador_vacio)
+    if _estado_guardado.get("resultado") is not None:
+        try:
+            resultado_slot.content = _construir_tabs(_estado_guardado["resultado"])
+        except Exception:
+            _estado_guardado["resultado"] = None
 
     def _texto_monoespaciado(valor, size=16, color=None):
         return ft.Text(valor, size=size, color=color or tema.TEXTO, selectable=True, font_family="Consolas")
@@ -373,6 +403,7 @@ def build_pnl_view(page: ft.Page, precarga=None):
 
     def on_resolver(e):
         txt = input_funcion.value.strip()
+        _guardar_campos()
         mensaje_error.visible = False
         if not txt:
             mensaje_error.value = "Ingresa una función."
@@ -382,8 +413,10 @@ def build_pnl_view(page: ft.Page, precarga=None):
         try:
             a, b = _leer_intervalo_opcional()
             resultado = resolver_pnl(txt, a, b)
+            _estado_guardado["resultado"] = resultado
             resultado_slot.content = _construir_tabs(resultado)
         except Exception as ex:
+            _estado_guardado["resultado"] = None
             mensaje_error.value = f"Error al procesar la función: {ex}"
             mensaje_error.visible = True
         page.update()
@@ -392,6 +425,10 @@ def build_pnl_view(page: ft.Page, precarga=None):
         input_funcion.value = ""
         input_a.value = ""
         input_b.value = ""
+        _estado_guardado["funcion"] = ""
+        _estado_guardado["a"] = ""
+        _estado_guardado["b"] = ""
+        _estado_guardado["resultado"] = None
         mensaje_error.visible = False
         resultado_slot.content = marcador_vacio
         page.update()

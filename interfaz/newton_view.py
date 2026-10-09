@@ -40,7 +40,20 @@ def _tabla_iteraciones(iteraciones):
     return ft.DataTable(columns=columnas, rows=filas, column_spacing=24)
 
 
+_estado_guardado = {
+    "funcion": "",
+    "x0": "",
+    "tolerancia": "0.000001",
+    "resultado": None,
+}
+
+
 def build_newton_view(page: ft.Page, precarga=None):
+    def _guardar_campos(e=None):
+        _estado_guardado["funcion"] = input_funcion.value
+        _estado_guardado["x0"] = input_x0.value
+        _estado_guardado["tolerancia"] = input_tolerancia.value
+
     input_funcion = ft.TextField(
         hint_text="Ej: f(x) = x**2 - 2",
         bgcolor=tema.TARJETA,
@@ -50,6 +63,7 @@ def build_newton_view(page: ft.Page, precarga=None):
         height=tema.ALTURA_CONTROL,
         content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
         expand=True,
+        on_change=_guardar_campos,
     )
 
     input_x0 = ft.TextField(
@@ -61,11 +75,12 @@ def build_newton_view(page: ft.Page, precarga=None):
         border_radius=10,
         height=tema.ALTURA_CONTROL,
         content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
+        on_change=_guardar_campos,
     )
 
     input_tolerancia = ft.TextField(
         label="Margen de error",
-        value="0.000001",
+        value=_estado_guardado["tolerancia"] or "0.000001",
         hint_text="Ej: 0.000001",
         bgcolor=tema.TARJETA,
         border_color=tema.BORDE,
@@ -73,11 +88,21 @@ def build_newton_view(page: ft.Page, precarga=None):
         border_radius=10,
         height=tema.ALTURA_CONTROL,
         content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
+        on_change=_guardar_campos,
     )
 
     if precarga:
         input_funcion.value = precarga.get("funcion", "")
         input_x0.value = precarga.get("x0", "")
+        _guardar_campos()
+        _estado_guardado["resultado"] = None
+    else:
+        if _estado_guardado["funcion"]:
+            input_funcion.value = _estado_guardado["funcion"]
+        if _estado_guardado["x0"]:
+            input_x0.value = _estado_guardado["x0"]
+        if _estado_guardado["tolerancia"]:
+            input_tolerancia.value = _estado_guardado["tolerancia"]
 
     mensaje_error = ft.Text("", size=13, color=tema.ERROR, visible=False)
 
@@ -95,6 +120,11 @@ def build_newton_view(page: ft.Page, precarga=None):
     )
 
     resultado_slot = ft.Container(content=marcador_vacio)
+    if _estado_guardado.get("resultado") is not None:
+        try:
+            resultado_slot.content = _construir_tabs(_estado_guardado["resultado"])
+        except Exception:
+            _estado_guardado["resultado"] = None
 
     def _pagina_pestania(controles):
         """Contenido de una pestaña: alto fijo (ALTURA_TABS) con scroll propio."""
@@ -211,7 +241,8 @@ def build_newton_view(page: ft.Page, precarga=None):
             ),
         )
 
-    def on_resolver(e):
+    def on_resolver(e=None):
+        _guardar_campos()
         mensaje_error.visible = False
 
         funcion_txt = input_funcion.value.strip()
@@ -225,17 +256,23 @@ def build_newton_view(page: ft.Page, precarga=None):
             x0 = leer_numero(input_x0, "Punto inicial (x0)")
             tolerancia = leer_numero(input_tolerancia, "Margen de error")
             resultado = resolver_newton(funcion_txt, x0, tolerancia)
+            _estado_guardado["resultado"] = resultado
             resultado_slot.content = _construir_tabs(resultado)
         except Exception as ex:
+            _estado_guardado["resultado"] = None
             mensaje_error.value = f"Error al procesar la función: {ex}"
             mensaje_error.visible = True
 
         page.update()
 
-    def on_limpiar(e):
+    def on_limpiar(e=None):
         input_funcion.value = ""
         input_x0.value = ""
         input_tolerancia.value = "0.000001"
+        _estado_guardado["funcion"] = ""
+        _estado_guardado["x0"] = ""
+        _estado_guardado["tolerancia"] = "0.000001"
+        _estado_guardado["resultado"] = None
         mensaje_error.visible = False
         resultado_slot.content = marcador_vacio
         page.update()

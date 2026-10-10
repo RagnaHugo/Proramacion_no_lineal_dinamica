@@ -8,10 +8,12 @@ todos los puntos críticos encontrados con fórmulas en tipografía matemática 
 import libreria_grafica_hugo as ft
 import sympy as sp
 
+from logica.graficador import ASPECTO_FIGURA_2V
 from logica.metodos.gradiente import resolver_gradiente
 
 from . import iconos, tema
 from .componentes import (
+    grafica_3d_rotable,
     icono,
     imagen_formula,
     insignia,
@@ -124,6 +126,51 @@ def build_gradiente_view(page: ft.Page, precarga=None):
         if "silla" in t:
             return tema.AMBAR, tema.TARJETA_AMBAR
         return tema.TEXTO_SUAVE, tema.TARJETA
+
+    def _analisis_menores(p):
+        """Determinante, menores principales Δk con su signo y la conclusión
+        en un recuadro del color de la clasificación."""
+        color_t, fondo_t = _color_de_tipo(p.tipo)
+        return ft.Column(
+            controls=[
+                ft.Row(
+                    controls=[
+                        ft.Text("Determinante:", size=12.5, color=tema.TEXTO),
+                        imagen_formula(p.determinante_img, height=26),
+                    ],
+                    spacing=10,
+                    wrap=True,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                ft.Text("Menores principales:", size=12.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
+                *[
+                    ft.Row(
+                        controls=[
+                            ft.Text("•", size=13, color=tema.TEXTO),
+                            imagen_formula(img, height=24),
+                        ],
+                        spacing=8,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    )
+                    for img in p.menores_imgs
+                ],
+                ft.Container(
+                    bgcolor=fondo_t,
+                    border=ft.Border.all(1, color_t),
+                    border_radius=8,
+                    padding=ft.Padding.all(12),
+                    content=ft.Row(
+                        controls=[
+                            insignia_circular(iconos.CLASIFICACION, color_t, size=28),
+                            ft.Text(p.conclusion_menores, size=12.5, color=tema.TEXTO, expand=True),
+                        ],
+                        spacing=10,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                ),
+            ],
+            spacing=6,
+        )
 
     # ---------------------------------------------------------------- PESTAÑA RESUMEN
     def _pestania_resumen(resultado):
@@ -240,10 +287,7 @@ def build_gradiente_view(page: ft.Page, precarga=None):
                         ft.Text("Hessiano evaluado:", size=11, color=tema.TEXTO_SUAVE, weight=ft.FontWeight.BOLD),
                         imagen_formula(punto.hessiano_evaluado_img, height=48),
                         ft.Container(height=4),
-                        ft.Text(f"Autovalores: {punto.valores_propios_str}", size=12, color=tema.TEXTO),
-                        ft.Text(punto.determinante_str, size=12, color=tema.TEXTO_SUAVE),
-                        ft.Container(height=2),
-                        ft.Text(f"Criterio: {punto.detalle_clasificacion}", size=11.5, color=tema.TEXTO_SUAVE),
+                        _analisis_menores(punto),
                     ],
                     spacing=3,
                 )
@@ -369,7 +413,7 @@ def build_gradiente_view(page: ft.Page, precarga=None):
 
         # Paso 5
         lineas.append(ft.Text(
-            "Paso 5. Evaluar H en cada punto crítico y clasificar por valores propios / determinante",
+            "Paso 5. Evaluar H en cada punto crítico y clasificar con los menores principales Δk",
             size=14.5,
             weight=ft.FontWeight.BOLD,
             color=tema.TEXTO,
@@ -413,10 +457,7 @@ def build_gradiente_view(page: ft.Page, precarga=None):
                                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
                                 wrap=True,
                             ),
-                            ft.Text(f"• Menores principales: {p.menores_str}", size=12.5, color=tema.TEXTO),
-                            ft.Text(f"• Autovalores: {p.valores_propios_str}", size=12.5, color=tema.TEXTO),
-                            ft.Text(f"• {p.determinante_str}", size=12.5, color=tema.TEXTO_SUAVE),
-                            ft.Text(f"• Conclusión: {p.detalle_clasificacion}", size=12.5, weight=ft.FontWeight.BOLD, color=color_t),
+                            _analisis_menores(p),
                         ],
                         spacing=6,
                     ),
@@ -476,9 +517,62 @@ def build_gradiente_view(page: ft.Page, precarga=None):
             ft.ResponsiveRow(controls=tarjetas_puntos, spacing=16, run_spacing=16)
         ])
 
+    # ---------------------------------------------------------------- PESTAÑA GRÁFICA
+    def _pestania_grafica(resultado):
+        if resultado.redibujar_superficie is None:
+            return _pagina_pestania([
+                tarjeta_resultado(
+                    "GRÁFICA",
+                    ft.Text(
+                        f"La gráfica está disponible para funciones de 2 variables "
+                        f"(esta tiene {len(resultado.variables)}: {resultado.variables_str}).",
+                        size=13,
+                        color=tema.TEXTO_SUAVE,
+                    ),
+                    col=COL_COMPLETA,
+                )
+            ])
+
+        try:
+            superficie = grafica_3d_rotable(page, resultado.redibujar_superficie)
+            curvas = ft.Container(
+                content=ft.Image(src=resultado.redibujar_curvas(), fit=ft.BoxFit.CONTAIN),
+                aspect_ratio=ASPECTO_FIGURA_2V,
+            )
+        except Exception as ex:
+            return _pagina_pestania([
+                tarjeta_resultado("GRÁFICA", ft.Text(f"No se pudo graficar: {ex}", color=tema.ERROR), col=COL_COMPLETA)
+            ])
+
+        return _pagina_pestania([
+            ft.ResponsiveRow(
+                controls=[
+                    tarjeta_resultado("SUPERFICIE z = f(x, y)", superficie, col=COL_MITAD),
+                    tarjeta_resultado(
+                        "CURVAS DE NIVEL Y CAMPO ∇f",
+                        ft.Column(
+                            controls=[
+                                ft.Text(
+                                    "Las flechas apuntan en la dirección de ∇f (máximo crecimiento); "
+                                    "en los puntos críticos ∇f = 0.",
+                                    size=12,
+                                    color=tema.TEXTO_SUAVE,
+                                ),
+                                curvas,
+                            ],
+                            spacing=8,
+                        ),
+                        col=COL_MITAD,
+                    ),
+                ],
+                spacing=16,
+                run_spacing=16,
+            )
+        ])
+
     def _construir_tabs(resultado):
         return ft.Tabs(
-            length=3,
+            length=4,
             selected_index=0,
             content=ft.Column(
                 controls=[
@@ -487,6 +581,7 @@ def build_gradiente_view(page: ft.Page, precarga=None):
                             ft.Tab(label="Resumen"),
                             ft.Tab(label="Procedimiento paso a paso"),
                             ft.Tab(label=f"Puntos críticos ({len(resultado.puntos)})"),
+                            ft.Tab(label="Gráfica"),
                         ],
                         label_color=tema.PRIMARIO,
                         unselected_label_color=tema.TEXTO_SUAVE,
@@ -499,6 +594,7 @@ def build_gradiente_view(page: ft.Page, precarga=None):
                                 _pestania_resumen(resultado),
                                 _pestania_procedimiento(resultado),
                                 _pestania_puntos(resultado),
+                                _pestania_grafica(resultado),
                             ],
                         ),
                     ),

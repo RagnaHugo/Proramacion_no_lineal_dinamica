@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 import sympy as sp
 
 from logica.formula import renderizar_formula, renderizar_matriz
+from logica.graficador import graficar_curvas_nivel, graficar_superficie
 from logica.parser import interpretar_funcion_multivariable
 
 
@@ -39,7 +40,9 @@ class PuntoCriticoGradiente:
     valores_propios_str: str
     determinante: object
     determinante_str: str
-    menores_str: str                 # Menores principales Δ1, Δ2, ... de H(P)
+    determinante_img: str            # det(H(P)) con su signo, en LaTeX
+    menores_imgs: list               # Δ1, Δ2, ... con su signo, en LaTeX
+    conclusion_menores: str          # Qué dice el patrón de signos de los Δk
     tipo: str                       # "mínimo local", "máximo local", "punto silla", "inconcluso"
     clasificacion: str               # "Mínimo local", "Máximo local", "Punto silla", "Inconcluso"
     detalle_clasificacion: str       # Justificación detallada del criterio
@@ -75,6 +78,9 @@ class ResultadoGradiente:
     hessiano_img: str = ""
     puntos: list = field(default_factory=list)
     mensaje: str = ""
+    # Solo para 2 variables (si no, None): devuelven la imagen PNG (base64).
+    redibujar_superficie: object = None   # (azimut, elevacion) -> superficie 3D
+    redibujar_curvas: object = None       # () -> curvas de nivel con campo ∇f
 
     @property
     def puntos_criticos(self):
@@ -188,6 +194,65 @@ def _clasificar_hessiano(matriz_hessiano, variables):
         return ("inconcluso", "Inconcluso", lista_valores, det_val, "No se pudo clasificar analíticamente.")
     except Exception:
         return ("inconcluso", "Inconcluso", [], None, "Error al clasificar.")
+
+
+def _signo_latex(valor):
+    """'> 0', '< 0' o '= 0' según el signo de un valor sympy."""
+    v = float(sp.N(valor))
+    if abs(v) < 1e-12:
+        return "= 0"
+    return "> 0" if v > 0 else "< 0"
+
+
+def _analisis_menores(H, hessiano_constante):
+    """Criterio de los menores principales sobre H evaluada en un punto.
+
+    Δk es el determinante de la submatriz k×k de la esquina superior
+    izquierda. Devuelve (imagen de det(H), imágenes de cada Δk, conclusión).
+    Si H no depende del punto (función cuadrática), la conclusión es global.
+    """
+    n = H.shape[0]
+    menores = [sp.simplify(H[:k, :k].det()) for k in range(1, n + 1)]
+    det = menores[-1]
+
+    if n == 2:
+        a, b, c, d = (sp.simplify(H[i, j]) for i, j in ((0, 0), (0, 1), (1, 0), (1, 1)))
+        def factor(v):
+            return rf"\left({sp.latex(v)}\right)" if float(sp.N(v)) < 0 else sp.latex(v)
+        desarrollo = rf"{factor(a)} \cdot {factor(d)} - {factor(sp.expand(b * c))} = "
+    else:
+        desarrollo = ""
+    determinante_img = renderizar_formula(
+        rf"\det(H) = {desarrollo}{sp.latex(det)} {_signo_latex(det)}"
+    )
+    menores_imgs = [
+        renderizar_formula(rf"\Delta_{{{k}}} = {sp.latex(m)} {_signo_latex(m)}")
+        for k, m in enumerate(menores, start=1)
+    ]
+
+    signos = [float(sp.N(m)) for m in menores]
+    alcance = "global" if hessiano_constante else "local"
+    if all(s > 1e-12 for s in signos):
+        forma = "la función es convexa" if hessiano_constante else "H es definida positiva"
+        conclusion = (
+            f"Como todos los menores principales son positivos, {forma} "
+            f"y el punto crítico es un mínimo {alcance}."
+        )
+    elif all((-1) ** k * s > 1e-12 for k, s in enumerate(signos, start=1)):
+        forma = "la función es cóncava" if hessiano_constante else "H es definida negativa"
+        conclusion = (
+            f"Como los menores alternan de signo empezando en negativo (Δ1 < 0, Δ2 > 0, …), "
+            f"{forma} y el punto crítico es un máximo {alcance}."
+        )
+    elif abs(signos[-1]) > 1e-12:
+        conclusion = (
+            "Los menores no son todos positivos ni alternan de signo, y det(H) ≠ 0: "
+            "H es indefinida y el punto crítico es un punto silla."
+        )
+    else:
+        conclusion = "Como det(H) = 0, el criterio de los menores principales no concluye."
+
+    return determinante_img, menores_imgs, conclusion
 
 
 def resolver_gradiente(funcion_txt, max_soluciones=50):
@@ -308,14 +373,9 @@ def resolver_gradiente(funcion_txt, max_soluciones=50):
 
         det_str = f"det(H) ≈ {det_val:.4g}" if det_val is not None else "det(H) no disponible"
 
-        # Menores principales Δk: determinante de la submatriz k×k superior izquierda
-        try:
-            menores_str = ", ".join(
-                f"Δ{k} = {float(hessiano_punto[:k, :k].det().evalf()):.4g}"
-                for k in range(1, len(variables) + 1)
-            )
-        except Exception:
-            menores_str = "Δk no disponibles"
+        determinante_img, menores_imgs, conclusion_menores = _analisis_menores(
+            hessiano_punto, hessiano_constante=not hessiano.free_symbols,
+        )
 
         puntos.append(PuntoCriticoGradiente(
             indice=idx,
@@ -332,7 +392,9 @@ def resolver_gradiente(funcion_txt, max_soluciones=50):
             valores_propios_str=autov_str,
             determinante=det_val,
             determinante_str=det_str,
-            menores_str=menores_str,
+            determinante_img=determinante_img,
+            menores_imgs=menores_imgs,
+            conclusion_menores=conclusion_menores,
             tipo=tipo,
             clasificacion=clasificacion,
             detalle_clasificacion=detalle,
@@ -352,6 +414,25 @@ def resolver_gradiente(funcion_txt, max_soluciones=50):
     else:
         mensaje = f"Se encontraron {len(puntos)} punto(s) crítico(s) y se clasificaron con éxito."
 
+    redibujar_superficie = None
+    redibujar_curvas = None
+    if len(variables) == 2:
+        puntos_grafica = []
+        for p in puntos:
+            try:
+                puntos_grafica.append((
+                    float(p.punto[variables[0]]), float(p.punto[variables[1]]),
+                    float(p.valor_funcion), p.tipo,
+                ))
+            except (TypeError, ValueError):
+                pass
+
+        def redibujar_superficie(azimut=-60, elevacion=28):
+            return graficar_superficie(funcion, variables[0], variables[1], puntos_grafica, azimut, elevacion)
+
+        def redibujar_curvas():
+            return graficar_curvas_nivel(funcion, variables[0], variables[1], puntos_grafica)
+
     return ResultadoGradiente(
         nombre=nombre,
         variables=variables,
@@ -368,4 +449,6 @@ def resolver_gradiente(funcion_txt, max_soluciones=50):
         hessiano_img=hessiano_img,
         puntos=puntos,
         mensaje=mensaje,
+        redibujar_superficie=redibujar_superficie,
+        redibujar_curvas=redibujar_curvas,
     )

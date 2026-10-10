@@ -336,14 +336,7 @@ def _panel_pnl():
     )
     varias_variables = _mini_tarjeta(
         "Varias variables",
-        ft.Row(
-            controls=[
-                _mini_tarjeta("Sin restricciones", _bullets(["Gradiente", "Lagrange", "KKT"]), expand=True),
-                _mini_tarjeta("Con restricciones", _bullets(["Lagrange", "KKT"]), expand=True),
-            ],
-            spacing=8,
-            vertical_alignment=ft.CrossAxisAlignment.START,
-        ),
+        _mini_tarjeta("Sin restricciones", _bullets(["Gradiente y Hessiano"])),
         expand=3,
     )
     return ft.Container(

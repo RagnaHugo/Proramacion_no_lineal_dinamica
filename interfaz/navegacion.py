@@ -39,15 +39,6 @@ ARBOL = [
                         "destino": "gradiente",
                         "hijos": [
                             {"id": "gradiente", "etiqueta": "Gradiente y Hessiano"},
-                            {"id": "lagrange_sin", "etiqueta": "Multiplicadores de Lagrange"},
-                            {"id": "kkt_sin", "etiqueta": "Teoremas de Karush-Kuhn-Tucker"},
-                        ],
-                    },
-                    {
-                        "etiqueta": "Con restricciones",
-                        "hijos": [
-                            {"id": "lagrange_con", "etiqueta": "Multiplicadores de Lagrange"},
-                            {"id": "kkt_con", "etiqueta": "Teoremas de Karush-Kuhn-Tucker"},
                         ],
                     },
                 ],

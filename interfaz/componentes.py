@@ -5,7 +5,9 @@ import math
 
 import libreria_grafica_hugo as ft
 
-from logica.graficador import ASPECTO_FIGURA, EJES_ANCHO, EJES_IZQUIERDA, graficar_funcion, rango_visible
+from logica.graficador import (
+    ASPECTO_FIGURA, ASPECTO_FIGURA_2V, EJES_ANCHO, EJES_IZQUIERDA, graficar_funcion, rango_visible,
+)
 from logica.parser import interpretar_funcion
 
 from . import iconos, tema
@@ -375,6 +377,64 @@ def grafica_con_zoom(page, redibujar, x_min, x_max, ancho_completo=False):
                 size=11,
                 color=tema.TEXTO_SUAVE,
             ),
+        ],
+        spacing=8,
+    )
+
+
+def grafica_3d_rotable(page, redibujar, azimut=-60, elevacion=28):
+    """Superficie 3D con botones para girar la cámara. `redibujar(azimut,
+    elevacion)` devuelve la imagen; se dibuja en segundo plano y, si se pide
+    otro ángulo mientras tanto, se dibuja solo el último."""
+    inicial = (azimut, elevacion)
+    estado = {"objetivo": inicial, "mostrada": inicial, "renderizando": False}
+
+    imagen = ft.Image(src=redibujar(*inicial), fit=ft.BoxFit.CONTAIN, gapless_playback=True)
+    visor = ft.Container(content=imagen, aspect_ratio=ASPECTO_FIGURA_2V)
+    mensaje = ft.Text("", size=12, color=tema.ERROR)
+
+    async def dibujar_en_segundo_plano():
+        try:
+            while estado["objetivo"] != estado["mostrada"]:
+                angulos = estado["objetivo"]
+                imagen.src = await asyncio.to_thread(redibujar, *angulos)
+                estado["mostrada"] = angulos
+                page.update()
+        except Exception as ex:
+            estado["objetivo"] = estado["mostrada"]
+            mensaje.value = f"No se pudo dibujar la superficie: {ex}"
+            page.update()
+        finally:
+            estado["renderizando"] = False
+
+    def pedir_angulos(nuevo_azimut, nueva_elevacion):
+        estado["objetivo"] = (nuevo_azimut % 360, min(max(nueva_elevacion, 0), 90))
+        if not estado["renderizando"]:
+            estado["renderizando"] = True
+            page.run_task(dibujar_en_segundo_plano)
+
+    def girar(delta_azimut, delta_elevacion):
+        def handler(e):
+            azimut_actual, elevacion_actual = estado["objetivo"]
+            pedir_angulos(azimut_actual + delta_azimut, elevacion_actual + delta_elevacion)
+        return handler
+
+    return ft.Column(
+        controls=[
+            ft.Row(
+                controls=[
+                    _boton_pequeno("⟲", "Girar a la izquierda", girar(-30, 0)),
+                    _boton_pequeno("⟳", "Girar a la derecha", girar(30, 0)),
+                    _boton_pequeno("▲", "Ver más desde arriba", girar(0, 15)),
+                    _boton_pequeno("▼", "Ver más de costado", girar(0, -15)),
+                    _boton_de_texto("Restablecer", lambda e: pedir_angulos(*inicial)),
+                ],
+                spacing=6,
+                wrap=True,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            ),
+            mensaje,
+            visor,
         ],
         spacing=8,
     )

@@ -7,6 +7,8 @@ colores de este archivo se reemplazan y la interfaz se vuelve a armar leyendo
 Cambiar el look de la app implica tocar solo este archivo, no cada vista.
 """
 
+from logica.graficador import usar_modo_oscuro
+
 _CLARO = {
     # Barra lateral
     "SIDEBAR": "#0A1A3F",
@@ -95,6 +97,7 @@ def aplicar_modo(modo):
     MODO = modo
     paleta = _OSCURO if modo == "oscuro" else _CLARO
     globals().update(paleta)
+    usar_modo_oscuro(modo == "oscuro")
 
 
 aplicar_modo("claro")

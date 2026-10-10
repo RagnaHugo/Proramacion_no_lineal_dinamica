@@ -1,13 +1,20 @@
-"""Utilidades para graficar una función de una variable como imagen PNG
-(base64), para usarlas desde cualquier método en logica/metodos/.
+"""Utilidades para graficar funciones como imagen PNG (base64), para usarlas
+desde cualquier método en logica/metodos/: curvas de una variable y, para
+funciones de dos variables, superficie 3D y mapa de curvas de nivel.
 """
 
 import base64
 import io
+from pathlib import Path
 
+import matplotlib
+matplotlib.use("Agg")
 import numpy as np
 import sympy as sp
+from matplotlib import font_manager
+from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
 
 # Tamaño de la figura y posición fija de los ejes dentro de ella (fracciones
 # del total): la interfaz las usa para convertir el cursor en un valor de x.
@@ -18,6 +25,111 @@ EJES_IZQUIERDA = 0.09
 EJES_ABAJO = 0.10
 EJES_ANCHO = 0.885
 EJES_ALTO = 0.87
+
+# Figuras de dos variables (superficie y curvas de nivel), mismo tamaño las dos
+# para que queden alineadas lado a lado.
+ANCHO_FIGURA_2V = 6.0
+ALTO_FIGURA_2V = 5.0
+ASPECTO_FIGURA_2V = ANCHO_FIGURA_2V / ALTO_FIGURA_2V
+
+# Misma fuente que la interfaz (recursos/fuentes/Inter.ttf).
+_RUTA_FUENTE = Path(__file__).resolve().parent.parent / "recursos" / "fuentes" / "Inter.ttf"
+try:
+    font_manager.fontManager.addfont(str(_RUTA_FUENTE))
+    _FUENTE = font_manager.FontProperties(fname=str(_RUTA_FUENTE)).get_name()
+except Exception:
+    _FUENTE = "DejaVu Sans"
+
+# Colores de las gráficas; el fondo coincide con tema.TARJETA para que la
+# imagen se funda con la tarjeta que la contiene.
+_PALETA_CLARA = {
+    "fondo": "#FFFFFF",
+    "texto": "#4B5A7A",
+    "rejilla": "#E6ECF5",
+    "ejes": "#9AA8C2",
+    "curva": "#1D5FD8",
+    "derivada": "#F59E0B",
+    "punto": "#16A34A",
+    "mínimo local": "#16A34A",
+    "máximo local": "#DC2626",
+    "punto silla": "#D97706",
+    "inconcluso": "#64748B",
+    "flechas": "#0F1E4A",
+}
+_PALETA_OSCURA = {
+    "fondo": "#131D3B",
+    "texto": "#9DAECF",
+    "rejilla": "#22305A",
+    "ejes": "#5B6B90",
+    "curva": "#6EA0FF",
+    "derivada": "#F5A524",
+    "punto": "#34C77F",
+    "mínimo local": "#34C77F",
+    "máximo local": "#F87171",
+    "punto silla": "#F5A524",
+    "inconcluso": "#9DAECF",
+    "flechas": "#E8EEFF",
+}
+_paleta = dict(_PALETA_CLARA)
+
+MAPA_COLORES = LinearSegmentedColormap.from_list(
+    "optimizacion", ["#1E3A8A", "#2563EB", "#06B6D4", "#34D399", "#FACC15"]
+)
+
+
+def usar_modo_oscuro(oscuro):
+    """Cambia los colores de las gráficas que se dibujen desde ahora."""
+    _paleta.clear()
+    _paleta.update(_PALETA_OSCURA if oscuro else _PALETA_CLARA)
+
+
+def _estilo():
+    """rcParams comunes a todas las figuras."""
+    return {
+        "font.family": _FUENTE,
+        "font.size": 9,
+        "text.color": _paleta["texto"],
+        "axes.labelcolor": _paleta["texto"],
+        "xtick.color": _paleta["texto"],
+        "ytick.color": _paleta["texto"],
+        "grid.color": _paleta["rejilla"],
+        "axes.edgecolor": _paleta["rejilla"],
+    }
+
+
+def _a_base64(fig):
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", facecolor=fig.get_facecolor())
+    buf.seek(0)
+    return base64.b64encode(buf.read()).decode("utf-8")
+
+
+def _estilizar_ejes_2d(ax):
+    """Ejes limpios: sin marco superior/derecho, rejilla suave, sin rayitas."""
+    ax.set_facecolor(_paleta["fondo"])
+    for lado in ("top", "right"):
+        ax.spines[lado].set_visible(False)
+    for lado in ("left", "bottom"):
+        ax.spines[lado].set_color(_paleta["rejilla"])
+    ax.tick_params(length=0, pad=6, labelsize=9)
+    ax.grid(True, linewidth=0.8)
+    ax.set_axisbelow(True)
+
+
+def _etiqueta_con_caja(ax, texto, xy, color):
+    ax.annotate(
+        texto, xy,
+        textcoords="offset points", xytext=(10, 10),
+        fontsize=8.5, color=_paleta["texto"],
+        bbox=dict(boxstyle="round,pad=0.35", fc=_paleta["fondo"], ec=color, lw=1),
+        zorder=6,
+    )
+
+
+def _marcar_punto(ax, x, y, color):
+    """Punto con halo suave y borde del color de fondo."""
+    ax.scatter([x], [y], s=260, color=color, alpha=0.18, linewidths=0, zorder=4)
+    ax.scatter([x], [y], s=60, color=color, edgecolors=_paleta["fondo"], linewidths=2, zorder=5)
 
 
 def _dominio_real(expr, var):
@@ -126,6 +238,15 @@ def _puntos_dentro_de_la_ventana(puntos, etiquetas, x_min, x_max):
     return puntos_visibles, etiquetas_visibles
 
 
+def _cortar_asintotas(ys, salto):
+    """Corta el trazo en las asíntotas: sin esto matplotlib une los dos lados
+    con una raya vertical falsa (típico en 1/x o tan(x))."""
+    ys_trazo = ys.copy()
+    d = np.abs(np.diff(ys))
+    ys_trazo[1:][np.isfinite(d) & (d > salto)] = np.nan
+    return ys_trazo
+
+
 def _construir_figura(expr, var, x_min=-10, x_max=10, puntos_criticos=None,
                        etiquetas_puntos=None, expr_derivada=None):
     """Arma la Figure de matplotlib con la gráfica de la función.
@@ -149,50 +270,43 @@ def _construir_figura(expr, var, x_min=-10, x_max=10, puntos_criticos=None,
         puntos_criticos or [], etiquetas_puntos, x_min, x_max,
     )
     y_lo, y_hi = _limites_y(ys, [punto[1] for punto in puntos_visibles])
-
-    # Corta el trazo en las asíntotas: sin esto matplotlib une los dos lados
-    # con una raya vertical falsa (típico en 1/x o tan(x)).
-    ys_trazo = ys.copy()
     salto = (y_hi - y_lo) * 0.5
-    d = np.abs(np.diff(ys))
-    ys_trazo[1:][np.isfinite(d) & (d > salto)] = np.nan
+    ys_trazo = _cortar_asintotas(ys, salto)
 
-    fig = Figure(figsize=(ANCHO_FIGURA_PULGADAS, ALTO_FIGURA_PULGADAS), dpi=130)
-    ax = fig.add_axes([EJES_IZQUIERDA, EJES_ABAJO, EJES_ANCHO, EJES_ALTO])
-    fig.patch.set_facecolor("#FFFFFF")
-    ax.set_facecolor("#FFFFFF")
+    with matplotlib.rc_context(_estilo()):
+        fig = Figure(figsize=(ANCHO_FIGURA_PULGADAS, ALTO_FIGURA_PULGADAS), dpi=140)
+        fig.patch.set_facecolor(_paleta["fondo"])
+        ax = fig.add_axes([EJES_IZQUIERDA, EJES_ABAJO, EJES_ANCHO, EJES_ALTO])
+        _estilizar_ejes_2d(ax)
 
-    ax.plot(xs, ys_trazo, color="#2563EB", linewidth=2, label="f(x)")
-    ax.axhline(0, color="#94A3B8", linewidth=1)
-    ax.axvline(0, color="#94A3B8", linewidth=1)
+        if y_lo < 0 < y_hi:
+            ax.axhline(0, color=_paleta["ejes"], linewidth=1, zorder=1)
+        if x_min < 0 < x_max:
+            ax.axvline(0, color=_paleta["ejes"], linewidth=1, zorder=1)
 
-    if expr_derivada is not None:
-        f1_lamb = sp.lambdify(var, expr_derivada, modules=["numpy"])
-        ys1 = evaluar_en_puntos(f1_lamb, xs)
-        ys1_trazo = ys1.copy()
-        d1 = np.abs(np.diff(ys1))
-        ys1_trazo[1:][np.isfinite(d1) & (d1 > salto)] = np.nan
-        ax.plot(xs, ys1_trazo, color="#D97706", linewidth=1.5, linestyle="--", label="f'(x)")
-        ax.legend(fontsize=9, loc="best", frameon=False)
+        # Relleno tenue entre la curva y el eje x (o el borde, si y = 0 no se ve)
+        base = min(max(0.0, y_lo), y_hi)
+        ax.fill_between(xs, ys_trazo, base, where=np.isfinite(ys_trazo),
+                        color=_paleta["curva"], alpha=0.08, linewidth=0, zorder=2)
+        ax.plot(xs, ys_trazo, color=_paleta["curva"], linewidth=2.4,
+                solid_capstyle="round", label="f(x)", zorder=3)
 
-    for indice in range(len(puntos_visibles)):
-        cx, cy = puntos_visibles[indice]
-        etiqueta = etiquetas_visibles[indice]
-        ax.plot(cx, cy, "o", color="#16A34A", markersize=7)
-        if etiqueta:
-            ax.annotate(
-                etiqueta, (cx, cy),
-                textcoords="offset points", xytext=(8, 8),
-                fontsize=9, color="#16A34A",
-            )
+        if expr_derivada is not None:
+            f1_lamb = sp.lambdify(var, expr_derivada, modules=["numpy"])
+            ys1_trazo = _cortar_asintotas(evaluar_en_puntos(f1_lamb, xs), salto)
+            ax.plot(xs, ys1_trazo, color=_paleta["derivada"], linewidth=1.8,
+                    linestyle=(0, (5, 3)), label="f'(x)", zorder=3)
+            ax.legend(loc="best", fontsize=9, facecolor=_paleta["fondo"],
+                      edgecolor=_paleta["rejilla"], framealpha=0.95)
 
-    ax.set_xlim(x_min, x_max)
-    ax.set_ylim(y_lo, y_hi)
+        for indice in range(len(puntos_visibles)):
+            cx, cy = puntos_visibles[indice]
+            _marcar_punto(ax, cx, cy, _paleta["punto"])
+            if etiquetas_visibles[indice]:
+                _etiqueta_con_caja(ax, etiquetas_visibles[indice], (cx, cy), _paleta["punto"])
 
-    ax.tick_params(colors="#64748B", labelsize=9)
-    for spine in ax.spines.values():
-        spine.set_color("#E2E8F0")
-    ax.grid(True, color="#F1F5F9", linewidth=0.6)
+        ax.set_xlim(x_min, x_max)
+        ax.set_ylim(y_lo, y_hi)
 
     return fig
 
@@ -205,9 +319,175 @@ def graficar_funcion(expr, var, x_min=-10, x_max=10, puntos_criticos=None,
     """
     if not x_min < x_max:
         raise ValueError(f"La ventana de la gráfica es inválida: x mínimo ({x_min}) debe ser menor que x máximo ({x_max}).")
-    fig = _construir_figura(expr, var, x_min, x_max, puntos_criticos, etiquetas_puntos, expr_derivada)
+    return _a_base64(_construir_figura(expr, var, x_min, x_max, puntos_criticos, etiquetas_puntos, expr_derivada))
 
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png", facecolor=fig.get_facecolor())
-    buf.seek(0)
-    return base64.b64encode(buf.read()).decode("utf-8")
+
+# ---------------------------------------------------------------- DOS VARIABLES
+
+def ventana_2v(puntos):
+    """Ventana cuadrada (centro_x, centro_y, radio) alrededor de los puntos
+    críticos (lista de (x, y)); sin puntos, centrada en el origen."""
+    if not puntos:
+        return 0.0, 0.0, 5.0
+    xs = [p[0] for p in puntos]
+    ys = [p[1] for p in puntos]
+    cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    span = max(max(xs) - min(xs), max(ys) - min(ys))
+    return cx, cy, max(span, 2.0) * 1.1
+
+
+def _evaluar_malla(f_lamb, X, Y):
+    """f en toda la malla; lo no real o no finito queda como NaN."""
+    with np.errstate(all="ignore"):
+        try:
+            Z = np.asarray(f_lamb(X, Y), dtype=complex)
+            Z = np.broadcast_to(Z, X.shape)
+        except Exception:
+            Z = np.array([[complex(f_lamb(a, b)) for a, b in zip(fx, fy)] for fx, fy in zip(X, Y)])
+    Z_real = np.where(np.abs(Z.imag) < 1e-9, Z.real, np.nan)
+    Z_real[~np.isfinite(Z_real)] = np.nan
+    return Z_real
+
+
+def _recortar_z(Z, zs_puntos):
+    """Límites en z robustos (como `_limites_y`): solo si hay asíntotas se
+    recorta con percentiles y lo que se sale queda en NaN."""
+    finitos = Z[np.isfinite(Z)]
+    if finitos.size == 0:
+        return Z, -1.0, 1.0
+    z_lo, z_hi = float(finitos.min()), float(finitos.max())
+    p_bajo, p_alto = np.percentile(finitos, [2, 98])
+    if p_alto > p_bajo and z_hi - z_lo > 6 * (p_alto - p_bajo):
+        z_lo, z_hi = float(p_bajo), float(p_alto)
+    for zc in zs_puntos:
+        z_lo, z_hi = min(z_lo, zc), max(z_hi, zc)
+    if z_hi - z_lo < 1e-9:
+        z_lo, z_hi = z_lo - 1.0, z_hi + 1.0
+    margen = (z_hi - z_lo) * 0.05
+    z_lo, z_hi = float(z_lo - margen), float(z_hi + margen)
+    Z = np.where((Z >= z_lo) & (Z <= z_hi), Z, np.nan)
+    return Z, z_lo, z_hi
+
+
+def _leyenda_tipos(ax, puntos, **kwargs):
+    """Leyenda con un marcador por tipo de punto crítico presente."""
+    tipos = []
+    for p in puntos:
+        if p[3] not in tipos:
+            tipos.append(p[3])
+    if not tipos:
+        return
+    manejadores = [
+        Line2D([], [], marker="o", linestyle="", markersize=7,
+               markerfacecolor=_paleta.get(t, _paleta["inconcluso"]),
+               markeredgecolor=_paleta["fondo"], label=t.capitalize())
+        for t in tipos
+    ]
+    ax.legend(handles=manejadores, fontsize=8.5, facecolor=_paleta["fondo"],
+              edgecolor=_paleta["rejilla"], framealpha=0.95, **kwargs)
+
+
+def graficar_superficie(expr, var_x, var_y, puntos, azimut=-60, elevacion=28):
+    """Superficie 3D z = f(x, y) con sus curvas de nivel proyectadas en el piso.
+
+    puntos: lista de (x, y, z, tipo) con tipo "mínimo local", "máximo local",
+        "punto silla" o "inconcluso"; se marcan con su color.
+    azimut, elevacion: ángulo de la cámara en grados.
+    """
+    cx, cy, radio = ventana_2v([(p[0], p[1]) for p in puntos])
+    malla = np.linspace(-radio, radio, 70)
+    X, Y = np.meshgrid(cx + malla, cy + malla)
+    f_lamb = sp.lambdify((var_x, var_y), expr, modules=["numpy"])
+    Z, z_lo, z_hi = _recortar_z(_evaluar_malla(f_lamb, X, Y), [p[2] for p in puntos])
+
+    with matplotlib.rc_context(_estilo()):
+        fig = Figure(figsize=(ANCHO_FIGURA_2V, ALTO_FIGURA_2V), dpi=140)
+        fig.patch.set_facecolor(_paleta["fondo"])
+        # computed_zorder=False: los puntos críticos se dibujan encima de la
+        # superficie en vez de quedar tapados por ella.
+        ax = fig.add_axes([0.0, 0.02, 1.0, 0.98], projection="3d", computed_zorder=False)
+        ax.set_facecolor(_paleta["fondo"])
+        for eje in (ax.xaxis, ax.yaxis, ax.zaxis):
+            eje.set_pane_color((0, 0, 0, 0))
+            eje.line.set_color(_paleta["rejilla"])
+        ax.tick_params(labelsize=8, pad=1)
+
+        ax.plot_surface(X, Y, Z, cmap=MAPA_COLORES, vmin=z_lo, vmax=z_hi,
+                        rstride=1, cstride=1, linewidth=0, antialiased=True, alpha=0.92, zorder=1)
+        if np.isfinite(Z).any():
+            ax.contour(X, Y, Z, zdir="z", offset=z_lo, levels=14,
+                       cmap=MAPA_COLORES, linewidths=1, alpha=0.7, zorder=0)
+
+        for px, py, pz, tipo in puntos:
+            ax.scatter([px], [py], [pz], s=70, color=_paleta.get(tipo, _paleta["inconcluso"]),
+                       edgecolors=_paleta["fondo"], linewidths=1.5, depthshade=False, zorder=10)
+
+        ax.set_xlim(cx - radio, cx + radio)
+        ax.set_ylim(cy - radio, cy + radio)
+        ax.set_zlim(z_lo, z_hi)
+        ax.set_xlabel(str(var_x), labelpad=2)
+        ax.set_ylabel(str(var_y), labelpad=2)
+        ax.set_zlabel("f", labelpad=2)
+        ax.view_init(elev=elevacion, azim=azimut)
+        ax.set_box_aspect(None, zoom=0.88)
+        _leyenda_tipos(ax, puntos, loc="upper left")
+
+    return _a_base64(fig)
+
+
+def graficar_curvas_nivel(expr, var_x, var_y, puntos):
+    """Mapa de curvas de nivel de f(x, y) con el campo del gradiente ∇f
+    (flechas: dirección de máximo crecimiento) y los puntos críticos.
+
+    puntos: lista de (x, y, z, tipo), igual que en `graficar_superficie`.
+    """
+    cx, cy, radio = ventana_2v([(p[0], p[1]) for p in puntos])
+    malla = np.linspace(-radio, radio, 160)
+    X, Y = np.meshgrid(cx + malla, cy + malla)
+    f_lamb = sp.lambdify((var_x, var_y), expr, modules=["numpy"])
+    Z, z_lo, z_hi = _recortar_z(_evaluar_malla(f_lamb, X, Y), [p[2] for p in puntos])
+
+    # Gradiente en una malla gruesa, normalizado: solo importa la dirección
+    gx_lamb = sp.lambdify((var_x, var_y), sp.diff(expr, var_x), modules=["numpy"])
+    gy_lamb = sp.lambdify((var_x, var_y), sp.diff(expr, var_y), modules=["numpy"])
+    gruesa = np.linspace(-radio, radio, 17)
+    GX_pos, GY_pos = np.meshgrid(cx + gruesa, cy + gruesa)
+    U = _evaluar_malla(gx_lamb, GX_pos, GY_pos)
+    V = _evaluar_malla(gy_lamb, GX_pos, GY_pos)
+    with np.errstate(all="ignore"):
+        norma = np.hypot(U, V)
+        U, V = U / norma, V / norma
+
+    with matplotlib.rc_context(_estilo()):
+        fig = Figure(figsize=(ANCHO_FIGURA_2V, ALTO_FIGURA_2V), dpi=140)
+        fig.patch.set_facecolor(_paleta["fondo"])
+        ax = fig.add_axes([0.11, 0.10, 0.70, 0.84])
+        _estilizar_ejes_2d(ax)
+        ax.grid(False)
+
+        niveles = np.linspace(z_lo, z_hi, 22)
+        relleno = ax.contourf(X, Y, Z, levels=niveles, cmap=MAPA_COLORES, alpha=0.9)
+        ax.contour(X, Y, Z, levels=niveles, colors=_paleta["fondo"], linewidths=0.6,
+                   linestyles="solid", alpha=0.6)
+        ax.quiver(GX_pos, GY_pos, U, V, color=_paleta["flechas"], alpha=0.55,
+                  angles="xy", scale=26, width=0.0035, headwidth=4, zorder=3)
+
+        for indice, (px, py, pz, tipo) in enumerate(puntos, start=1):
+            color = _paleta.get(tipo, _paleta["inconcluso"])
+            _marcar_punto(ax, px, py, color)
+            _etiqueta_con_caja(ax, f"P{indice}", (px, py), color)
+
+        ax.set_xlim(cx - radio, cx + radio)
+        ax.set_ylim(cy - radio, cy + radio)
+        ax.set_aspect("equal", adjustable="box")
+        ax.set_xlabel(str(var_x))
+        ax.set_ylabel(str(var_y))
+
+        barra_ax = fig.add_axes([0.85, 0.10, 0.03, 0.84])
+        barra = fig.colorbar(relleno, cax=barra_ax)
+        barra.outline.set_visible(False)
+        barra.ax.tick_params(length=0, labelsize=8)
+        barra.set_label(f"f({var_x}, {var_y})", fontsize=9)
+        _leyenda_tipos(ax, puntos, loc="upper right")
+
+    return _a_base64(fig)

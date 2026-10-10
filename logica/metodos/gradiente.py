@@ -39,7 +39,8 @@ class PuntoCriticoGradiente:
     valores_propios_str: str
     determinante: object
     determinante_str: str
-    tipo: str                        # "mínimo local", "máximo local", "punto silla", "inconcluso"
+    menores_str: str                 # Menores principales Δ1, Δ2, ... de H(P)
+    tipo: str                       # "mínimo local", "máximo local", "punto silla", "inconcluso"
     clasificacion: str               # "Mínimo local", "Máximo local", "Punto silla", "Inconcluso"
     detalle_clasificacion: str       # Justificación detallada del criterio
 
@@ -307,6 +308,15 @@ def resolver_gradiente(funcion_txt, max_soluciones=50):
 
         det_str = f"det(H) ≈ {det_val:.4g}" if det_val is not None else "det(H) no disponible"
 
+        # Menores principales Δk: determinante de la submatriz k×k superior izquierda
+        try:
+            menores_str = ", ".join(
+                f"Δ{k} = {float(hessiano_punto[:k, :k].det().evalf()):.4g}"
+                for k in range(1, len(variables) + 1)
+            )
+        except Exception:
+            menores_str = "Δk no disponibles"
+
         puntos.append(PuntoCriticoGradiente(
             indice=idx,
             punto=punto_coords,
@@ -322,6 +332,7 @@ def resolver_gradiente(funcion_txt, max_soluciones=50):
             valores_propios_str=autov_str,
             determinante=det_val,
             determinante_str=det_str,
+            menores_str=menores_str,
             tipo=tipo,
             clasificacion=clasificacion,
             detalle_clasificacion=detalle,

@@ -374,6 +374,13 @@ def build_gradiente_view(page: ft.Page, precarga=None):
             weight=ft.FontWeight.BOLD,
             color=tema.TEXTO,
         ))
+        lineas.append(ft.Text(
+            "Δk (menor principal) = determinante de la submatriz k×k de la esquina superior izquierda de H. "
+            "Todos Δk > 0 → mínimo local. Signos alternados (Δ1 < 0, Δ2 > 0, Δ3 < 0, …) → máximo local. "
+            "Otro patrón con det(H) ≠ 0 → punto silla. det(H) = 0 → no concluyente.",
+            size=12.5,
+            color=tema.TEXTO_SUAVE,
+        ))
 
         if resultado.puntos:
             for p in resultado.puntos:
@@ -406,6 +413,7 @@ def build_gradiente_view(page: ft.Page, precarga=None):
                                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
                                 wrap=True,
                             ),
+                            ft.Text(f"• Menores principales: {p.menores_str}", size=12.5, color=tema.TEXTO),
                             ft.Text(f"• Autovalores: {p.valores_propios_str}", size=12.5, color=tema.TEXTO),
                             ft.Text(f"• {p.determinante_str}", size=12.5, color=tema.TEXTO_SUAVE),
                             ft.Text(f"• Conclusión: {p.detalle_clasificacion}", size=12.5, weight=ft.FontWeight.BOLD, color=color_t),

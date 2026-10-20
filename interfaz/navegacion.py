@@ -30,15 +30,23 @@ ARBOL = [
                 ],
             },
             {
+                "id": "varias_variables",
                 "etiqueta": "Funciones de varias variables",
                 "icono": iconos.LOGO,
-                "destino": "gradiente",
+                "destino": "varias_variables",
                 "hijos": [
                     {
                         "etiqueta": "Sin restricciones",
                         "destino": "gradiente",
                         "hijos": [
                             {"id": "gradiente", "etiqueta": "Gradiente y Hessiano"},
+                        ],
+                    },
+                    {
+                        "etiqueta": "Con restricciones",
+                        "destino": "lagrange",
+                        "hijos": [
+                            {"id": "lagrange", "etiqueta": "Multiplicadores de Lagrange"},
                         ],
                     },
                 ],

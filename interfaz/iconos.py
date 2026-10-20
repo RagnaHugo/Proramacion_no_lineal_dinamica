@@ -29,3 +29,5 @@ CALCULADORA = "calculator"
 CALCULO = CALCULADORA
 SOL = "sun"
 LUNA = "moon"
+TENDENCIA = "trending-up"
+RED = "workflow"

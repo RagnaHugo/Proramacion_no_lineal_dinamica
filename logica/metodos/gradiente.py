@@ -46,6 +46,7 @@ class PuntoCriticoGradiente:
     tipo: str                       # "mínimo local", "máximo local", "punto silla", "inconcluso"
     clasificacion: str               # "Mínimo local", "Máximo local", "Punto silla", "Inconcluso"
     detalle_clasificacion: str       # Justificación detallada del criterio
+    definitud: str                   # "Definido positivo" / "Definido negativo" / "Indefinido" / "Semidefinido"
 
     def __getitem__(self, key):
         """Compatibilidad con acceso estilo diccionario."""
@@ -72,6 +73,7 @@ class ResultadoGradiente:
     gradiente: list
     gradiente_strs: list = field(default_factory=list)
     gradiente_imgs: list = field(default_factory=list)
+    gradiente_vector_img: str = ""   # ∇f como vector columna, ej. "∇f(x,y) = (2x-4, 4y)ᵀ"
     sistema_critico: list = field(default_factory=list)
     sistema_imgs: list = field(default_factory=list)
     hessiano: object = None
@@ -196,6 +198,14 @@ def _clasificar_hessiano(matriz_hessiano, variables):
         return ("inconcluso", "Inconcluso", [], None, "Error al clasificar.")
 
 
+_DEFINITUD_POR_TIPO = {
+    "mínimo local": "Definido positivo",
+    "máximo local": "Definido negativo",
+    "punto silla": "Indefinido",
+    "inconcluso": "Semidefinido",
+}
+
+
 def _signo_latex(valor):
     """'> 0', '< 0' o '= 0' según el signo de un valor sympy."""
     v = float(sp.N(valor))
@@ -299,6 +309,13 @@ def resolver_gradiente(funcion_txt, max_soluciones=50):
             rf"\frac{{\partial {nombre_tex}}}{{\partial {sp.latex(var)}}} = {sp.latex(comp_simplificado)} = 0"
         ))
 
+    # Gradiente como vector columna (para mostrarlo compacto, ej. en la
+    # pestaña "Resultado"), en vez de una ecuación ∂f/∂xi por línea.
+    gradiente_vector_img = renderizar_matriz(
+        sp.Matrix([sp.simplify(c) for c in gradiente]),
+        prefijo=rf"\nabla {nombre_tex} = ",
+    )
+
     # 4. Matriz Hessiana general
     hessiano = sp.hessian(funcion, variables)
     hessiano_img = renderizar_matriz(hessiano, prefijo=r"H = ")
@@ -398,6 +415,7 @@ def resolver_gradiente(funcion_txt, max_soluciones=50):
             tipo=tipo,
             clasificacion=clasificacion,
             detalle_clasificacion=detalle,
+            definitud=_DEFINITUD_POR_TIPO.get(tipo, "Semidefinido"),
         ))
         idx += 1
 
@@ -443,6 +461,7 @@ def resolver_gradiente(funcion_txt, max_soluciones=50):
         gradiente=gradiente,
         gradiente_strs=gradiente_strs,
         gradiente_imgs=gradiente_imgs,
+        gradiente_vector_img=gradiente_vector_img,
         sistema_critico=sistema_critico,
         sistema_imgs=sistema_imgs,
         hessiano=hessiano,

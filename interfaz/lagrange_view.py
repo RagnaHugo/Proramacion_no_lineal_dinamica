@@ -1,0 +1,839 @@
+"""Vista: Multiplicadores de Lagrange — funciones de varias variables con
+una restricción de igualdad.
+
+Mismo layout que gradiente_view.py: columna izquierda fija ("Datos del
+problema" + "Información del método") y columna derecha con pestañas
+(Resultado / Solución / Explicación del método / Gráfica).
+"""
+
+import libreria_grafica_hugo as ft
+
+from logica.graficador import ASPECTO_FIGURA_2V
+from logica.metodos.lagrange import resolver_lagrange
+
+from . import iconos, tema
+from .componentes import (
+    grafica_3d_rotable,
+    icono,
+    imagen_formula,
+    insignia,
+    insignia_circular,
+    tarjeta_resultado,
+)
+
+COL_MITAD = {"xs": 12, "md": 6}
+COL_COMPLETA = {"xs": 12}
+COL_ENTRADA = {"xs": 12, "lg": 4}
+COL_TABS = {"xs": 12, "lg": 8}
+
+EJEMPLOS = [
+    ("Ejemplo 1 (Máximo)", "f(x, y) = x*y", "x + y = 10"),
+    ("Ejemplo 2 (Mínimo)", "f(x, y) = x**2 + y**2", "x + y = 10"),
+    ("Ejemplo 3 (Círculo)", "f(x, y) = x + y", "x**2 + y**2 = 8"),
+    ("Ejemplo 4 (Tres variables)", "f(x, y, z) = x + y + z", "x**2 + y**2 + z**2 = 1"),
+]
+
+PASOS_METODO = [
+    "Construir el Lagrangiano L = f − λ·g.",
+    "Igualar ∇L = 0 (incluye la restricción g = 0) y resolver el sistema.",
+    "Construir la Hessiana orlada, bordeada por ∇g.",
+    "Clasificar cada punto: mínimo, máximo o punto de silla.",
+]
+
+
+_estado_guardado = {
+    "funcion": "",
+    "restriccion": "",
+    "resultado": None,
+}
+
+
+def _icono_lambda(size=26, color=None):
+    """Ícono "λ" (no hay un .svg de Lagrange en recursos/iconos; se dibuja
+    directo como texto, más simple que agregar un archivo nuevo)."""
+    return ft.Text("λ", size=size, weight=ft.FontWeight.BOLD, color=color or tema.ACENTO)
+
+
+def build_lagrange_view(page: ft.Page, precarga=None):
+    reservado = 300  # breadcrumbs + encabezado + paddings, aprox.
+    if page is not None and page.height:
+        altura_tabs = max(page.height - reservado, 480)
+    else:
+        altura_tabs = 580
+
+    def _guardar_campos(e=None):
+        _estado_guardado["funcion"] = input_funcion.value
+        _estado_guardado["restriccion"] = input_restriccion.value
+
+    input_funcion = ft.TextField(
+        hint_text="Ej: f(x, y) = x*y",
+        bgcolor=tema.TARJETA,
+        border_color=tema.BORDE,
+        color=tema.TEXTO,
+        border_radius=10,
+        height=tema.ALTURA_CONTROL,
+        content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
+        expand=True,
+        on_change=_guardar_campos,
+    )
+
+    input_restriccion = ft.TextField(
+        hint_text="Ej: x + y = 10",
+        bgcolor=tema.TARJETA,
+        border_color=tema.BORDE,
+        color=tema.TEXTO,
+        border_radius=10,
+        height=tema.ALTURA_CONTROL,
+        content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
+        expand=True,
+        on_change=_guardar_campos,
+    )
+
+    campo_variables = ft.TextField(
+        label="Variables (se detectan solas)",
+        hint_text="Aparecen al resolver",
+        read_only=True,
+        bgcolor=tema.AZUL_CLARO,
+        border_color=tema.BORDE,
+        color=tema.TEXTO,
+        border_radius=10,
+        content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
+    )
+
+    if precarga:
+        input_funcion.value = precarga.get("funcion", "")
+        input_restriccion.value = precarga.get("restriccion", "")
+        _estado_guardado["funcion"] = input_funcion.value
+        _estado_guardado["restriccion"] = input_restriccion.value
+        _estado_guardado["resultado"] = None
+    else:
+        if _estado_guardado["funcion"]:
+            input_funcion.value = _estado_guardado["funcion"]
+        if _estado_guardado["restriccion"]:
+            input_restriccion.value = _estado_guardado["restriccion"]
+
+    mensaje_error = ft.Text("", size=13, color=tema.ERROR, visible=False)
+
+    marcador_vacio = ft.Container(
+        bgcolor=tema.TARJETA,
+        border=ft.Border.all(1, tema.BORDE),
+        border_radius=12,
+        padding=ft.Padding.all(28),
+        content=ft.Row(
+            controls=[
+                insignia_circular(iconos.LOGO, tema.ACENTO, size=36),
+                ft.Column(
+                    controls=[
+                        ft.Text(
+                            "Listo para optimizar con restricciones",
+                            size=15,
+                            weight=ft.FontWeight.BOLD,
+                            color=tema.TEXTO,
+                        ),
+                        ft.Text(
+                            'Ingresa una función y una restricción de igualdad (ej. f(x,y) = x*y, '
+                            'x + y = 10) o elige un ejemplo rápido y presiona "Resolver".',
+                            size=13,
+                            color=tema.TEXTO_SUAVE,
+                        ),
+                    ],
+                    spacing=2,
+                ),
+            ],
+            spacing=14,
+        ),
+    )
+
+    resultado_slot = ft.Container(content=marcador_vacio)
+    if _estado_guardado.get("resultado") is not None:
+        try:
+            resultado_slot.content = _construir_tabs(_estado_guardado["resultado"])
+            campo_variables.value = _estado_guardado["resultado"].variables_str
+        except Exception:
+            _estado_guardado["resultado"] = None
+
+    def _pagina_pestania(controles):
+        return ft.Container(
+            padding=ft.Padding.only(top=16, bottom=16, right=10),
+            content=ft.Column(controles, spacing=16, scroll=ft.ScrollMode.AUTO, expand=True),
+        )
+
+    def _color_de_tipo(tipo):
+        t = tipo.lower()
+        if "mínimo" in t:
+            return tema.VERDE, tema.TARJETA_VERDE
+        if "máximo" in t:
+            return tema.ERROR, tema.TARJETA_AMBAR
+        if "silla" in t:
+            return tema.AMBAR, tema.TARJETA_AMBAR
+        return tema.TEXTO_SUAVE, tema.TARJETA
+
+    # ---------------------------------------------------------------- PESTAÑA RESULTADO
+    def _banner_estado(resultado):
+        if resultado.puntos:
+            texto = (
+                "Se ha encontrado el punto crítico y su clasificación."
+                if len(resultado.puntos) == 1
+                else f"Se encontraron {len(resultado.puntos)} puntos críticos y se clasificaron."
+            )
+            return ft.Container(
+                bgcolor=tema.TARJETA_VERDE,
+                border=ft.Border.all(1, tema.VERDE),
+                border_radius=10,
+                padding=ft.Padding.all(14),
+                content=ft.Row(
+                    controls=[
+                        insignia_circular(iconos.CLASIFICACION, tema.VERDE, size=30),
+                        ft.Column(
+                            controls=[
+                                ft.Text("Proceso completado", size=14, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
+                                ft.Text(texto, size=12.5, color=tema.TEXTO_SUAVE),
+                            ],
+                            spacing=1,
+                        ),
+                    ],
+                    spacing=12,
+                ),
+            )
+        return ft.Container(
+            bgcolor=tema.TARJETA_AMBAR,
+            border=ft.Border.all(1, tema.AMBAR),
+            border_radius=10,
+            padding=ft.Padding.all(14),
+            content=ft.Row(
+                controls=[
+                    insignia_circular(iconos.IDEA, tema.AMBAR, size=30),
+                    ft.Column(
+                        controls=[
+                            ft.Text("Sin puntos críticos reales", size=14, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
+                            ft.Text(resultado.mensaje, size=12.5, color=tema.TEXTO_SUAVE),
+                        ],
+                        spacing=1,
+                    ),
+                ],
+                spacing=12,
+            ),
+        )
+
+    def _bloque_numerado(numero, titulo, contenido):
+        return ft.Column(
+            controls=[
+                ft.Text(f"{numero}. {titulo}", size=13.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
+                contenido,
+            ],
+            spacing=8,
+        )
+
+    def _analisis_punto_compacto(resultado, punto):
+        color_t, _ = _color_de_tipo(punto.tipo)
+
+        bloque_lagrangiano = _bloque_numerado(
+            1, "Lagrangiano y punto crítico",
+            ft.Column(
+                controls=[
+                    imagen_formula(resultado.lagrangiano_img, height=30),
+                    ft.Row(
+                        controls=[
+                            ft.Column(
+                                controls=[
+                                    ft.Text("Punto crítico:", size=12, color=tema.TEXTO_SUAVE),
+                                    imagen_formula(punto.coordenadas_img, height=28),
+                                ],
+                                spacing=2,
+                            ),
+                            ft.Column(
+                                controls=[
+                                    ft.Text("Multiplicador:", size=12, color=tema.TEXTO_SUAVE),
+                                    imagen_formula(punto.lambda_img, height=28),
+                                ],
+                                spacing=2,
+                            ),
+                        ],
+                        spacing=28,
+                        wrap=True,
+                    ),
+                ],
+                spacing=8,
+            ),
+        )
+
+        bloque_hessiana = _bloque_numerado(
+            2, "Hessiana orlada",
+            ft.Row(
+                controls=[
+                    imagen_formula(punto.hessiana_orlada_img, height=70),
+                    ft.Row(
+                        controls=[
+                            icono(iconos.FLECHA_DERECHA, size=13, color=color_t),
+                            ft.Text(punto.definitud, size=12.5, weight=ft.FontWeight.BOLD, color=color_t),
+                        ],
+                        spacing=4,
+                        tight=True,
+                    ),
+                ],
+                spacing=20,
+                wrap=True,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            ),
+        )
+
+        bloque_clasificacion = _bloque_numerado(
+            3, "Clasificación del punto",
+            ft.Container(
+                bgcolor=_color_de_tipo(punto.tipo)[1],
+                border=ft.Border.all(1, color_t),
+                border_radius=10,
+                padding=ft.Padding.all(12),
+                content=ft.Row(
+                    controls=[
+                        insignia_circular(iconos.CLASIFICACION, color_t, size=30),
+                        ft.Column(
+                            controls=[
+                                ft.Text(punto.clasificacion, size=13.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
+                                ft.Text(punto.detalle_clasificacion, size=12, color=tema.TEXTO_SUAVE),
+                            ],
+                            spacing=1,
+                            expand=True,
+                        ),
+                    ],
+                    spacing=10,
+                ),
+            ),
+        )
+
+        bloque_valor = _bloque_numerado(
+            4, "Valor de la función en el punto",
+            ft.Row(
+                controls=[
+                    imagen_formula(punto.valor_funcion_img, height=30),
+                    ft.Container(
+                        bgcolor=tema.AZUL_CLARO,
+                        border_radius=8,
+                        padding=ft.Padding.symmetric(vertical=8, horizontal=12),
+                        content=ft.Column(
+                            controls=[
+                                ft.Text(f"{punto.clasificacion}:  {punto.coordenadas_str}", size=11.5, color=tema.TEXTO_SUAVE),
+                                ft.Text(f"Valor: {punto.valor_funcion}", size=13, weight=ft.FontWeight.BOLD, color=tema.ACENTO),
+                            ],
+                            spacing=1,
+                        ),
+                    ),
+                ],
+                spacing=16,
+                wrap=True,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            ),
+        )
+
+        return ft.Column(
+            controls=[bloque_lagrangiano, bloque_hessiana, bloque_clasificacion, bloque_valor],
+            spacing=16,
+        )
+
+    def _grafica_miniatura(resultado):
+        if resultado.redibujar_superficie is None:
+            return None
+        try:
+            imagen = ft.Image(src=resultado.redibujar_superficie(), fit=ft.BoxFit.CONTAIN)
+        except Exception:
+            return None
+        leyenda = ft.Row(
+            controls=[
+                ft.Row(
+                    controls=[
+                        ft.Container(width=14, height=3, bgcolor=tema.ACENTO, border_radius=2),
+                        ft.Text("Superficie f(x, y)", size=11.5, color=tema.TEXTO_SUAVE),
+                    ],
+                    spacing=6,
+                ),
+                ft.Row(
+                    controls=[
+                        ft.Container(width=8, height=8, bgcolor=tema.VERDE, border_radius=999),
+                        ft.Text("Punto óptimo", size=11.5, color=tema.TEXTO_SUAVE),
+                    ],
+                    spacing=6,
+                ),
+            ],
+            spacing=18,
+            wrap=True,
+        )
+        return tarjeta_resultado(
+            "GRÁFICA DE LA FUNCIÓN",
+            ft.Column(
+                controls=[ft.Container(content=imagen, aspect_ratio=ASPECTO_FIGURA_2V), leyenda],
+                spacing=8,
+            ),
+            col=COL_MITAD,
+        )
+
+    def _conclusion(resultado):
+        if not resultado.puntos:
+            return None
+        p = resultado.puntos[0]
+        texto = (
+            f"El punto {p.coordenadas_str} es un {p.tipo} de {resultado.funcion_str} "
+            f"sujeta a la restricción {resultado.restriccion_str}."
+        )
+        return tarjeta_resultado(
+            "CONCLUSIÓN",
+            ft.Row(
+                controls=[
+                    icono(iconos.IDEA, size=20, color=tema.ACENTO),
+                    ft.Text(texto, size=13, color=tema.TEXTO, expand=True),
+                ],
+                spacing=10,
+            ),
+            col=COL_MITAD,
+            bgcolor=tema.AZUL_CLARO,
+        )
+
+    def _pestania_resultado(resultado):
+        controles = [_banner_estado(resultado)]
+
+        if resultado.puntos:
+            varios = len(resultado.puntos) > 1
+            for punto in resultado.puntos:
+                _, fondo_t = _color_de_tipo(punto.tipo)
+                controles.append(tarjeta_resultado(
+                    "ANÁLISIS DEL PUNTO CRÍTICO" if not varios else f"ANÁLISIS DE P_{punto.indice}",
+                    _analisis_punto_compacto(resultado, punto),
+                    col=COL_COMPLETA,
+                    bgcolor=fondo_t if varios else None,
+                ))
+
+            fila_final = []
+            miniatura = _grafica_miniatura(resultado)
+            if miniatura:
+                fila_final.append(miniatura)
+            conclusion = _conclusion(resultado)
+            if conclusion:
+                fila_final.append(conclusion)
+            if fila_final:
+                controles.append(ft.ResponsiveRow(controls=fila_final, spacing=16, run_spacing=16))
+
+        return _pagina_pestania(controles)
+
+    # ---------------------------------------------------------------- PESTAÑA SOLUCIÓN
+    def _pestania_solucion(resultado):
+        if not resultado.puntos:
+            return _pagina_pestania([
+                tarjeta_resultado("SOLUCIÓN", ft.Text(resultado.mensaje, size=13, color=tema.TEXTO_SUAVE), col=COL_COMPLETA)
+            ])
+
+        tarjetas_puntos = []
+        for p in resultado.puntos:
+            color_t, fondo_t = _color_de_tipo(p.tipo)
+            tarjetas_puntos.append(tarjeta_resultado(
+                f"PUNTO CRÍTICO P_{p.indice} ({p.clasificacion.upper()})",
+                ft.Column(
+                    controls=[
+                        ft.Row(
+                            controls=[
+                                insignia_circular(iconos.CLASIFICACION, color_t, size=34),
+                                ft.Column(
+                                    controls=[
+                                        imagen_formula(p.coordenadas_img, height=30),
+                                        imagen_formula(p.valor_funcion_img, height=30),
+                                    ],
+                                    spacing=4,
+                                ),
+                            ],
+                            spacing=12,
+                        ),
+                        ft.Container(height=6),
+                        ft.Text("Multiplicador λ:", size=11, color=tema.TEXTO_SUAVE, weight=ft.FontWeight.BOLD),
+                        imagen_formula(p.lambda_img, height=26),
+                        ft.Text("Hessiana orlada evaluada:", size=11, color=tema.TEXTO_SUAVE, weight=ft.FontWeight.BOLD),
+                        imagen_formula(p.hessiana_orlada_img, height=60),
+                        ft.Text(f"Valores propios (espacio tangente): {p.valores_propios_str}", size=11, color=tema.TEXTO_SUAVE),
+                        ft.Container(height=4),
+                        insignia(p.clasificacion.upper(), color_t),
+                    ],
+                    spacing=4,
+                ),
+                bgcolor=fondo_t,
+                col=COL_MITAD,
+            ))
+
+        return _pagina_pestania([ft.ResponsiveRow(controls=tarjetas_puntos, spacing=16, run_spacing=16)])
+
+    # ---------------------------------------------------------------- PESTAÑA EXPLICACIÓN DEL MÉTODO
+    def _pestania_explicacion(resultado):
+        lineas = [
+            ft.Text("PROCEDIMIENTO ANALÍTICO DETALLADO", size=16, weight=ft.FontWeight.BOLD, color=tema.ACENTO),
+            ft.Text(
+                "Resolución paso a paso siguiendo el método de los multiplicadores de Lagrange.",
+                size=12.5, color=tema.TEXTO_SUAVE,
+            ),
+            ft.Container(height=6),
+        ]
+
+        lineas.append(ft.Text("Paso 1. Identificar la función y la restricción", size=14.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO))
+        lineas.append(imagen_formula(resultado.funcion_img, height=32))
+        lineas.append(imagen_formula(resultado.restriccion_img, height=28))
+        lineas.append(ft.Text(
+            f"Variables independientes detectadas: {resultado.variables_str} (dimensión n = {len(resultado.variables)}).",
+            size=13, color=tema.TEXTO_SUAVE,
+        ))
+        lineas.append(ft.Container(height=8))
+
+        lineas.append(ft.Text("Paso 2. Construir el Lagrangiano L = f − λ·g", size=14.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO))
+        lineas.append(ft.Text(
+            "El multiplicador λ convierte el problema con restricción en uno sin restricciones, "
+            "sumando una copia «ponderada» de la restricción a la función objetivo:",
+            size=12.5, color=tema.TEXTO_SUAVE,
+        ))
+        lineas.append(imagen_formula(resultado.lagrangiano_img, height=32))
+        lineas.append(ft.Container(height=8))
+
+        lineas.append(ft.Text("Paso 3. Plantear la condición ∇L = 0 y resolver", size=14.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO))
+        lineas.append(ft.Text(
+            "Las derivadas parciales de L respecto a cada variable y a λ deben anularse "
+            "(la última ecuación es, en realidad, la restricción original):",
+            size=12.5, color=tema.TEXTO_SUAVE,
+        ))
+        for img in resultado.sistema_imgs:
+            lineas.append(imagen_formula(img, height=28))
+
+        if resultado.puntos:
+            lineas.append(ft.Text(
+                f"Al resolver el sistema se hallaron {len(resultado.puntos)} punto(s) crítico(s) real(es):",
+                size=13, color=tema.TEXTO, weight=ft.FontWeight.BOLD,
+            ))
+            for p in resultado.puntos:
+                lineas.append(ft.Row(
+                    controls=[
+                        ft.Text(f"• P_{p.indice}:", size=13, weight=ft.FontWeight.BOLD, color=tema.ACENTO),
+                        imagen_formula(p.coordenadas_img, height=26),
+                        imagen_formula(p.lambda_img, height=26),
+                        ft.Text("→", size=13, color=tema.TEXTO_SUAVE),
+                        imagen_formula(p.valor_funcion_img, height=26),
+                    ],
+                    spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True,
+                ))
+        else:
+            lineas.append(ft.Text(resultado.mensaje, size=13, color=tema.AMBAR))
+        lineas.append(ft.Container(height=8))
+
+        lineas.append(ft.Text("Paso 4. Construir la Hessiana orlada", size=14.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO))
+        lineas.append(ft.Text(
+            "Se bordea la Hessiana de L (respecto a las variables) con el gradiente de la restricción, "
+            "en la primera fila y columna:",
+            size=12.5, color=tema.TEXTO_SUAVE,
+        ))
+        lineas.append(imagen_formula(resultado.hessiana_orlada_img, height=70))
+        lineas.append(ft.Container(height=8))
+
+        lineas.append(ft.Text(
+            "Paso 5. Evaluar en cada punto crítico y clasificar", size=14.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO,
+        ))
+        lineas.append(ft.Text(
+            "Se proyecta la Hessiana de L sobre el espacio tangente a la restricción (las direcciones "
+            "que no violan ∇g · v = 0) y se mira el signo de sus valores propios — equivalente al "
+            "criterio clásico de los menores de la Hessiana orlada: definida positiva → mínimo; "
+            "definida negativa → máximo; indefinida → punto silla.",
+            size=12.5, color=tema.TEXTO_SUAVE,
+        ))
+
+        if resultado.puntos:
+            for p in resultado.puntos:
+                color_t, _ = _color_de_tipo(p.tipo)
+                lineas.append(ft.Container(
+                    bgcolor=tema.TARJETA, border=ft.Border.all(1, tema.BORDE), border_radius=10,
+                    padding=ft.Padding.all(14),
+                    content=ft.Column(
+                        controls=[
+                            ft.Row(
+                                controls=[
+                                    ft.Text(f"Evaluación en P_{p.indice} {p.coordenadas_str}:", size=13.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
+                                    insignia(p.clasificacion.upper(), color_t),
+                                ],
+                                spacing=10,
+                            ),
+                            ft.Text(p.detalle_clasificacion, size=12.5, color=tema.TEXTO_SUAVE),
+                            ft.Text(f"Valores propios: {p.valores_propios_str}", size=12, color=tema.TEXTO_SUAVE),
+                        ],
+                        spacing=6,
+                    ),
+                ))
+        else:
+            lineas.append(ft.Text("No hay puntos críticos para clasificar.", size=13, color=tema.TEXTO_SUAVE))
+
+        return _pagina_pestania(lineas)
+
+    # ---------------------------------------------------------------- PESTAÑA GRÁFICA
+    def _pestania_grafica(resultado):
+        if resultado.redibujar_superficie is None:
+            return _pagina_pestania([
+                tarjeta_resultado(
+                    "GRÁFICA",
+                    ft.Text(
+                        f"La gráfica está disponible para funciones de 2 variables "
+                        f"(esta tiene {len(resultado.variables)}: {resultado.variables_str}).",
+                        size=13, color=tema.TEXTO_SUAVE,
+                    ),
+                    col=COL_COMPLETA,
+                )
+            ])
+
+        try:
+            superficie = grafica_3d_rotable(page, resultado.redibujar_superficie)
+            curvas = ft.Container(
+                content=ft.Image(src=resultado.redibujar_curvas(), fit=ft.BoxFit.CONTAIN),
+                aspect_ratio=ASPECTO_FIGURA_2V,
+            )
+        except Exception as ex:
+            return _pagina_pestania([
+                tarjeta_resultado("GRÁFICA", ft.Text(f"No se pudo graficar: {ex}", color=tema.ERROR), col=COL_COMPLETA)
+            ])
+
+        return _pagina_pestania([
+            ft.ResponsiveRow(
+                controls=[
+                    tarjeta_resultado("SUPERFICIE z = f(x, y)", superficie, col=COL_MITAD),
+                    tarjeta_resultado(
+                        "CURVAS DE NIVEL Y RESTRICCIÓN",
+                        ft.Column(
+                            controls=[
+                                ft.Text(
+                                    "La línea marca g(x, y) = 0; el óptimo está donde una curva de "
+                                    "nivel de f es tangente a esa línea.",
+                                    size=12, color=tema.TEXTO_SUAVE,
+                                ),
+                                curvas,
+                            ],
+                            spacing=8,
+                        ),
+                        col=COL_MITAD,
+                    ),
+                ],
+                spacing=16, run_spacing=16,
+            )
+        ])
+
+    def _construir_tabs(resultado):
+        return ft.Tabs(
+            length=4,
+            selected_index=0,
+            content=ft.Column(
+                controls=[
+                    ft.TabBar(
+                        tabs=[
+                            ft.Tab(label="Resultado"),
+                            ft.Tab(label="Solución"),
+                            ft.Tab(label="Explicación del método"),
+                            ft.Tab(label="Gráfica"),
+                        ],
+                        label_color=tema.PRIMARIO,
+                        unselected_label_color=tema.TEXTO_SUAVE,
+                        indicator_color=tema.PRIMARIO,
+                    ),
+                    ft.Container(
+                        height=altura_tabs,
+                        content=ft.TabBarView(
+                            controls=[
+                                _pestania_resultado(resultado),
+                                _pestania_solucion(resultado),
+                                _pestania_explicacion(resultado),
+                                _pestania_grafica(resultado),
+                            ],
+                        ),
+                    ),
+                ],
+            ),
+        )
+
+    # ---------------------------------------------------------------- EVENTOS
+    def on_resolver(e=None):
+        txt_funcion = input_funcion.value.strip()
+        txt_restriccion = input_restriccion.value.strip()
+        _guardar_campos()
+        if not txt_funcion or not txt_restriccion:
+            mensaje_error.value = "Ingresa la función objetivo y la restricción antes de resolver."
+            mensaje_error.visible = True
+            campo_variables.value = ""
+            resultado_slot.content = marcador_vacio
+            page.update()
+            return
+
+        mensaje_error.visible = False
+        try:
+            resultado = resolver_lagrange(txt_funcion, txt_restriccion)
+            _estado_guardado["resultado"] = resultado
+            campo_variables.value = resultado.variables_str
+            resultado_slot.content = _construir_tabs(resultado)
+        except Exception as ex:
+            _estado_guardado["resultado"] = None
+            campo_variables.value = ""
+            mensaje_error.value = f"Error al procesar la función: {ex}"
+            mensaje_error.visible = True
+        page.update()
+
+    def on_limpiar(e=None):
+        input_funcion.value = ""
+        input_restriccion.value = ""
+        campo_variables.value = ""
+        _estado_guardado["funcion"] = ""
+        _estado_guardado["restriccion"] = ""
+        _estado_guardado["resultado"] = None
+        mensaje_error.visible = False
+        resultado_slot.content = marcador_vacio
+        page.update()
+
+    def cargar_ejemplo(funcion_ejemplo, restriccion_ejemplo):
+        def handler(e):
+            input_funcion.value = funcion_ejemplo
+            input_restriccion.value = restriccion_ejemplo
+            _estado_guardado["funcion"] = funcion_ejemplo
+            _estado_guardado["restriccion"] = restriccion_ejemplo
+            _estado_guardado["resultado"] = None
+            on_resolver()
+        return handler
+
+    estilo_boton_recto = ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=8))
+
+    boton_resolver = ft.Button(
+        content=ft.Row(
+            [icono(iconos.RESOLVER, size=16, color=tema.TEXTO_INVERSO), ft.Text("Resolver", weight=ft.FontWeight.BOLD)],
+            spacing=6, tight=True, alignment=ft.MainAxisAlignment.CENTER,
+        ),
+        bgcolor=tema.PRIMARIO, color=tema.TEXTO_INVERSO, height=tema.ALTURA_CONTROL,
+        style=estilo_boton_recto, on_click=on_resolver, expand=True,
+    )
+
+    boton_limpiar = ft.TextButton(
+        content=ft.Row(
+            [icono(iconos.LIMPIAR, size=15, color=tema.TEXTO_SUAVE), ft.Text("Limpiar")],
+            spacing=6, tight=True,
+        ),
+        on_click=on_limpiar,
+    )
+
+    chips_ejemplos = []
+    for titulo, funcion_ej, restriccion_ej in EJEMPLOS:
+        chips_ejemplos.append(
+            ft.Container(
+                content=ft.Text(titulo, size=11.5, color=tema.ACENTO, weight=ft.FontWeight.W_500),
+                bgcolor=tema.AZUL_CLARO,
+                padding=ft.Padding.symmetric(vertical=5, horizontal=10),
+                border_radius=16,
+                ink=True,
+                tooltip=f"{funcion_ej}   ·   {restriccion_ej}",
+                on_click=cargar_ejemplo(funcion_ej, restriccion_ej),
+            )
+        )
+
+    tarjeta_datos = tarjeta_resultado(
+        "DATOS DEL PROBLEMA",
+        ft.Column(
+            controls=[
+                ft.Text("Función objetivo  f(x, y)", size=12.5, color=tema.TEXTO_SUAVE),
+                input_funcion,
+                ft.Text("Restricción  g(x, y) = 0", size=12.5, color=tema.TEXTO_SUAVE),
+                input_restriccion,
+                campo_variables,
+                ft.Container(height=4),
+                boton_resolver,
+                boton_limpiar,
+                ft.Container(height=4),
+                ft.Text("Ejemplos rápidos:", size=11.5, color=tema.TEXTO_SUAVE, weight=ft.FontWeight.BOLD),
+                ft.Row(controls=chips_ejemplos, spacing=8, wrap=True),
+                mensaje_error,
+            ],
+            spacing=10,
+        ),
+        col=COL_COMPLETA,
+        esquina=_icono_lambda(),
+    )
+
+    pasos_metodo = ft.Column(
+        controls=[
+            ft.Row(
+                controls=[
+                    ft.Container(
+                        content=ft.Text(str(i), size=12, weight=ft.FontWeight.BOLD, color=tema.TEXTO_INVERSO),
+                        width=22, height=22, bgcolor=tema.MORADO, border_radius=999,
+                        alignment=ft.Alignment(0, 0),
+                    ),
+                    ft.Text(paso, size=12.5, color=tema.TEXTO, expand=True),
+                ],
+                spacing=10, vertical_alignment=ft.CrossAxisAlignment.START,
+            )
+            for i, paso in enumerate(PASOS_METODO, start=1)
+        ],
+        spacing=10,
+    )
+
+    consejo = ft.Container(
+        bgcolor=tema.MORADO_CLARO,
+        border_radius=10,
+        padding=ft.Padding.all(12),
+        content=ft.Row(
+            controls=[
+                icono(iconos.IDEA, size=18, color=tema.MORADO),
+                ft.Text(
+                    "λ (el multiplicador) mide cuánto cambiaría el valor óptimo de f si se relajara "
+                    "un poco la restricción: es la \"tasa de cambio\" del óptimo respecto al recurso limitado.",
+                    size=12, color=tema.TEXTO, expand=True,
+                ),
+            ],
+            spacing=10,
+        ),
+    )
+
+    tarjeta_info_metodo = tarjeta_resultado(
+        "INFORMACIÓN DEL MÉTODO",
+        ft.Column(
+            controls=[
+                ft.Text("El método de Lagrange se basa en:", size=12.5, color=tema.TEXTO_SUAVE),
+                pasos_metodo,
+                consejo,
+            ],
+            spacing=12,
+        ),
+        col=COL_COMPLETA,
+        esquina=icono(iconos.INFORMACION, size=20, color=tema.MORADO),
+    )
+
+    columna_izquierda = ft.Container(
+        col=COL_ENTRADA,
+        content=ft.Column(controls=[tarjeta_datos, tarjeta_info_metodo], spacing=16),
+    )
+    columna_derecha = ft.Container(col=COL_TABS, content=resultado_slot)
+
+    if precarga and input_funcion.value and input_restriccion.value:
+        on_resolver()
+
+    encabezado = ft.Container(
+        bgcolor=tema.TARJETA,
+        border=ft.Border.all(1, tema.BORDE),
+        border_radius=12,
+        padding=ft.Padding.all(18),
+        content=ft.Row(
+            controls=[
+                ft.Container(
+                    content=_icono_lambda(size=28),
+                    bgcolor=tema.MORADO_CLARO,
+                    padding=ft.Padding.all(12),
+                    border_radius=12,
+                ),
+                ft.Column(
+                    controls=[
+                        ft.Text("Multiplicadores de Lagrange", size=20, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
+                        ft.Text(
+                            "Optimiza funciones de varias variables sujetas a una restricción de igualdad, "
+                            "transformando el problema con el Lagrangiano.",
+                            size=13, color=tema.TEXTO_SUAVE,
+                        ),
+                    ],
+                    spacing=3, expand=True,
+                ),
+            ],
+            spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        ),
+    )
+
+    return [
+        encabezado,
+        ft.ResponsiveRow(controls=[columna_izquierda, columna_derecha], spacing=16, run_spacing=16),
+    ]

@@ -1,0 +1,823 @@
+<title>Guía PNL y Dinámica</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,440..700;1,9..144,440..700&family=Source+Sans+3:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+  :root{
+    --bg:#FAF7F1;
+    --surface:#FFFFFF;
+    --surface-2:#F2EEE4;
+    --ink:#211D18;
+    --ink-soft:#6B6355;
+    --ink-faint:#9B9382;
+    --border:#E6DFD0;
+    --accent:#2554D6;
+    --accent-ink:#12296B;
+    --accent-soft:#E9EEFC;
+    --good:#0F8A46;
+    --good-soft:#E4F6EB;
+    --warn:#B4650A;
+    --warn-soft:#FBEFDD;
+    --bad:#C4341F;
+    --bad-soft:#FBEAE6;
+    --code-bg:#1B1E27;
+    --code-ink:#E8EAF2;
+    --code-ink-soft:#8B90A3;
+    --code-border:#2C3040;
+    --code-accent:#7AA2FF;
+    --code-str:#C9D97A;
+    --code-hl:#2A2F44;
+    --shadow: 0 1px 2px rgba(33,29,24,.04), 0 8px 24px -12px rgba(33,29,24,.18);
+    --serif: "Fraunces", Georgia, "Times New Roman", serif;
+    --sans: "Source Sans 3", -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#15171C;
+      --surface:#1B1E25;
+      --surface-2:#20232B;
+      --ink:#EEEBE3;
+      --ink-soft:#A9A599;
+      --ink-faint:#7A7669;
+      --border:#2D313B;
+      --accent:#7C9CFF;
+      --accent-ink:#DCE4FF;
+      --accent-soft:#212B47;
+      --good:#4ADE93;
+      --good-soft:#163627;
+      --warn:#F2AA4C;
+      --warn-soft:#3A2A12;
+      --bad:#F27C6A;
+      --bad-soft:#3A1F1B;
+      --code-bg:#0F1116;
+      --code-ink:#E8EAF2;
+      --code-ink-soft:#8B90A3;
+      --code-border:#262A36;
+      --code-accent:#7AA2FF;
+      --code-str:#C9D97A;
+      --code-hl:#232838;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 28px -12px rgba(0,0,0,.55);
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#15171C;
+    --surface:#1B1E25;
+    --surface-2:#20232B;
+    --ink:#EEEBE3;
+    --ink-soft:#A9A599;
+    --ink-faint:#7A7669;
+    --border:#2D313B;
+    --accent:#7C9CFF;
+    --accent-ink:#DCE4FF;
+    --accent-soft:#212B47;
+    --good:#4ADE93;
+    --good-soft:#163627;
+    --warn:#F2AA4C;
+    --warn-soft:#3A2A12;
+    --bad:#F27C6A;
+    --bad-soft:#3A1F1B;
+    --code-bg:#0F1116;
+    --code-ink:#E8EAF2;
+    --code-ink-soft:#8B90A3;
+    --code-border:#262A36;
+    --code-accent:#7AA2FF;
+    --code-str:#C9D97A;
+    --code-hl:#232838;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 28px -12px rgba(0,0,0,.55);
+  }
+
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:16px;
+    line-height:1.6;
+    padding:0 20px;
+  }
+  h1,h2,h3{
+    font-family:var(--serif);
+    color:var(--ink);
+    text-wrap:balance;
+    margin:0 0 .4em;
+    font-weight:640;
+  }
+  p{margin:0 0 1em;}
+  a{color:var(--accent);}
+  ::selection{background:var(--accent-soft);}
+
+  .skip{position:absolute;left:-999px;}
+  .skip:focus{left:12px;top:12px;background:var(--accent);color:#fff;padding:8px 14px;border-radius:8px;z-index:100;}
+
+  /* ---------- Encabezado ---------- */
+  .topbar{
+    max-width:1180px;margin:0 auto;padding:28px 0 18px;
+    border-bottom:1px solid var(--border);
+  }
+  .eyebrow{
+    font-family:var(--mono);font-size:12.5px;letter-spacing:.09em;text-transform:uppercase;
+    color:var(--accent);font-weight:600;margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+  }
+  .eyebrow .dot{opacity:.5;color:var(--ink-faint);}
+  .topbar h1{font-size:clamp(28px,4vw,42px);max-width:18ch;}
+  .topbar .lead{
+    font-size:17px;color:var(--ink-soft);max-width:62ch;margin-top:6px;
+  }
+  .topbar .lead strong{color:var(--ink);font-weight:600;}
+  .meta-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;}
+  .meta-chip{
+    font-family:var(--mono);font-size:12.5px;color:var(--ink-soft);
+    background:var(--surface);border:1px solid var(--border);border-radius:999px;
+    padding:5px 12px;
+  }
+
+  /* ---------- Layout con nav lateral ---------- */
+  .layout{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:230px minmax(0,1fr);gap:44px;padding:32px 0 80px;align-items:start;}
+  nav.toc{position:sticky;top:20px;align-self:start;}
+  nav.toc ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--border);}
+  nav.toc li{margin:0;}
+  nav.toc a{
+    display:block;padding:7px 0 7px 16px;margin-left:-2px;border-left:2px solid transparent;
+    font-size:14px;color:var(--ink-soft);text-decoration:none;line-height:1.35;
+  }
+  nav.toc a:hover{color:var(--ink);}
+  nav.toc a.activo{color:var(--accent);border-left-color:var(--accent);font-weight:600;}
+  nav.toc .sub{padding-left:30px;font-size:13px;}
+
+  main{min-width:0;}
+  section{margin-bottom:64px;scroll-margin-top:18px;}
+  section > .kicker{
+    font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:6px;
+  }
+  section h2{font-size:clamp(22px,3vw,28px);}
+  section h3{font-size:19px;margin-top:1.6em;}
+  .prose{max-width:70ch;}
+  .prose p{color:var(--ink);}
+  .prose .muted{color:var(--ink-soft);}
+
+  /* ---------- Diagrama de flujo ---------- */
+  .flujo{
+    display:flex;align-items:stretch;gap:0;flex-wrap:wrap;margin:22px 0 8px;
+    background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;box-shadow:var(--shadow);
+  }
+  .flujo-paso{
+    flex:1 1 140px;display:flex;flex-direction:column;gap:4px;padding:10px 14px;min-width:130px;
+  }
+  .flujo-paso .archivo{font-family:var(--mono);font-size:11.5px;color:var(--accent);font-weight:600;}
+  .flujo-paso .titulo{font-weight:600;font-size:14.5px;}
+  .flujo-paso .desc{font-size:12.5px;color:var(--ink-soft);}
+  .flujo-flecha{display:flex;align-items:center;justify-content:center;color:var(--ink-faint);font-size:20px;padding:0 4px;}
+  @media (max-width:760px){
+    .flujo{flex-direction:column;}
+    .flujo-flecha{transform:rotate(90deg);padding:2px 0;}
+  }
+
+  /* ---------- Tarjetas / recuadros ---------- */
+  .nota{
+    border:1px solid var(--border);background:var(--surface);border-radius:12px;
+    padding:16px 18px;margin:18px 0;box-shadow:var(--shadow);
+  }
+  .nota.seguridad{border-color:color-mix(in srgb, var(--bad) 35%, var(--border));background:var(--bad-soft);}
+  .nota.seguridad .nota-titulo{color:var(--bad);}
+  .nota-titulo{font-weight:700;font-size:13.5px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px;}
+  .nota p:last-child{margin-bottom:0;}
+
+  /* ---------- Bloques de algoritmo (Paso 1/2/3) ---------- */
+  .pasos{list-style:none;margin:18px 0;padding:0;counter-reset:paso;}
+  .pasos li{
+    counter-increment:paso;position:relative;padding:2px 0 16px 40px;border-left:2px solid var(--border);margin-left:14px;
+  }
+  .pasos li:last-child{border-left-color:transparent;padding-bottom:0;}
+  .pasos li::before{
+    content:counter(paso);position:absolute;left:-15px;top:-2px;width:28px;height:28px;border-radius:50%;
+    background:var(--accent-soft);color:var(--accent-ink);font-family:var(--mono);font-weight:700;font-size:13px;
+    display:flex;align-items:center;justify-content:center;border:1px solid var(--border);
+  }
+  .pasos strong{color:var(--ink);}
+
+  /* ---------- Bloques de código ---------- */
+  .code-card{
+    background:var(--code-bg);border:1px solid var(--code-border);border-radius:12px;overflow:hidden;margin:18px 0;box-shadow:var(--shadow);
+  }
+  .code-head{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+    padding:9px 14px;border-bottom:1px solid var(--code-border);background:color-mix(in srgb, var(--code-bg) 80%, #000 10%);
+  }
+  .code-file{font-family:var(--mono);font-size:12.5px;color:var(--code-ink);font-weight:500;}
+  .code-lineas{font-family:var(--mono);font-size:11.5px;color:var(--code-ink-soft);background:var(--code-hl);padding:2px 8px;border-radius:999px;}
+  .code-card pre{margin:0;padding:16px;overflow-x:auto;}
+  .code-card code{
+    font-family:var(--mono);font-size:13px;line-height:1.65;color:var(--code-ink);white-space:pre;
+  }
+  .code-card .ln{display:block;padding:0 6px;margin:0 -6px;border-radius:4px;}
+  .code-card .ln.hl{background:var(--code-hl);box-shadow:inset 3px 0 0 var(--code-accent);}
+  .code-card .c{color:var(--code-ink-soft);font-style:italic;}
+  .code-card .s{color:var(--code-str);}
+  .code-card .k{color:var(--code-accent);}
+
+  /* ---------- Explicación línea a línea ---------- */
+  .explica{margin:14px 0 0;padding:0;display:grid;gap:10px;}
+  .explica .fila{
+    display:grid;grid-template-columns:minmax(120px,180px) 1fr;gap:14px;padding:10px 0;border-top:1px solid var(--border);
+  }
+  .explica .fila:first-child{border-top:none;}
+  .explica dt{
+    font-family:var(--mono);font-size:12.5px;color:var(--accent-ink);background:var(--accent-soft);
+    padding:3px 9px;border-radius:6px;align-self:start;justify-self:start;word-break:break-word;
+  }
+  .explica dd{margin:0;font-size:14.5px;color:var(--ink-soft);}
+  .explica dd strong{color:var(--ink);font-weight:600;}
+  @media (max-width:640px){
+    .explica .fila{grid-template-columns:1fr;}
+  }
+
+  /* ---------- Badges de rol ---------- */
+  .badge{
+    display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:11px;letter-spacing:.04em;
+    text-transform:uppercase;font-weight:600;padding:3px 9px;border-radius:6px;margin:0 6px 6px 0;
+  }
+  .badge.bucle{background:var(--accent-soft);color:var(--accent-ink);}
+  .badge.condicion{background:var(--warn-soft);color:var(--warn);}
+  .badge.seguridad{background:var(--bad-soft);color:var(--bad);}
+  .badge.dato{background:var(--good-soft);color:var(--good);}
+
+  /* ---------- Tablas ---------- */
+  .tabla-wrap{overflow-x:auto;margin:16px 0;border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);}
+  table{border-collapse:collapse;width:100%;min-width:520px;background:var(--surface);}
+  caption{text-align:left;font-size:13px;color:var(--ink-soft);padding:10px 14px 0;caption-side:top;}
+  th,td{
+    font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:13px;
+    padding:8px 12px;text-align:right;border-bottom:1px solid var(--border);white-space:nowrap;
+  }
+  th:first-child,td:first-child{text-align:left;}
+  thead th{
+    background:var(--surface-2);color:var(--ink-soft);font-weight:600;text-transform:uppercase;font-size:11px;letter-spacing:.04em;
+  }
+  tbody tr:last-child td{border-bottom:none;}
+  tbody tr.final td{background:var(--good-soft);font-weight:600;color:var(--good);}
+
+  /* ---------- Resultado destacado ---------- */
+  .resultado{
+    display:flex;gap:14px;align-items:center;background:var(--good-soft);border:1px solid color-mix(in srgb, var(--good) 30%, var(--border));
+    border-radius:12px;padding:14px 18px;margin:18px 0;
+  }
+  .resultado .icono{font-size:22px;line-height:1;}
+  .resultado .txt{font-size:15px;}
+  .resultado .txt b{font-family:var(--mono);color:var(--good);}
+
+  /* ---------- Preguntas del profesor ---------- */
+  .qa{border:1px solid var(--border);border-radius:12px;background:var(--surface);margin:12px 0;box-shadow:var(--shadow);overflow:hidden;}
+  .qa summary{
+    cursor:pointer;list-style:none;padding:14px 18px;font-weight:600;font-size:15px;
+    display:flex;justify-content:space-between;align-items:center;gap:12px;
+  }
+  .qa summary::-webkit-details-marker{display:none;}
+  .qa summary::after{content:"+";font-family:var(--mono);color:var(--accent);font-size:18px;flex:none;}
+  .qa[open] summary::after{content:"–";}
+  .qa summary .p{color:var(--accent);font-family:var(--mono);font-size:12px;margin-right:8px;}
+  .qa .cuerpo{padding:0 18px 16px;color:var(--ink-soft);font-size:14.5px;}
+  .qa .cuerpo code{font-family:var(--mono);background:var(--surface-2);padding:1px 6px;border-radius:5px;color:var(--ink);font-size:13px;}
+
+  footer{max-width:1180px;margin:0 auto;padding:20px 0 60px;color:var(--ink-faint);font-size:13px;border-top:1px solid var(--border);}
+
+  @media (max-width:900px){
+    .layout{grid-template-columns:1fr;}
+    nav.toc{
+      position:static;order:-1;border:1px solid var(--border);border-radius:12px;background:var(--surface);
+      padding:6px 10px;overflow-x:auto;box-shadow:var(--shadow);
+    }
+    nav.toc ol{border-left:none;display:flex;gap:4px;white-space:nowrap;}
+    nav.toc a{padding:9px 12px;border-left:none;border-bottom:2px solid transparent;border-radius:8px;}
+    nav.toc a.activo{border-bottom-color:var(--accent);background:var(--accent-soft);}
+    nav.toc .sub{display:none;}
+  }
+</style>
+
+<a class="skip" href="#contenido">Saltar al contenido</a>
+
+<header class="topbar">
+  <div class="eyebrow">UNMSM · Facultad de Ciencias Matemáticas <span class="dot">·</span> Programación No Lineal y Dinámica</div>
+  <h1>Guía de sustentación del código</h1>
+  <p class="lead">Para cuando el profesor pregunte <strong>«¿qué parte del código hace esto?»</strong>: cómo está armado el proyecto, qué hace cada método paso a paso, y una lectura línea por línea de cada <code style="font-family:var(--mono)">for</code> y cada decisión importante.</p>
+  <div class="meta-row">
+    <span class="meta-chip">3 métodos: criterio 2ª derivada · Newton-Raphson · razón dorada</span>
+    <span class="meta-chip">logica/ (matemática) + interfaz/ (Flet)</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="Índice">
+    <ol>
+      <li><a href="#arquitectura">Cómo está armado</a></li>
+      <li><a href="#parser">1. Leer la función</a></li>
+      <li><a href="#metodo-derivada">2. Criterio 2ª derivada</a></li>
+      <li class="sub"><a href="#metodo-derivada-codigo">— el código</a></li>
+      <li><a href="#metodo-newton">3. Newton-Raphson</a></li>
+      <li class="sub"><a href="#metodo-newton-codigo">— el código</a></li>
+      <li><a href="#metodo-aurea">4. Razón dorada</a></li>
+      <li class="sub"><a href="#metodo-aurea-codigo">— el código</a></li>
+      <li><a href="#graficador">5. Cómo se grafica</a></li>
+      <li><a href="#preguntas">Preguntas del profesor</a></li>
+    </ol>
+  </nav>
+
+  <main id="contenido">
+
+    <section id="arquitectura">
+      <div class="kicker">Panorama general</div>
+      <h2>Cómo está armado el proyecto</h2>
+      <div class="prose">
+        <p>El código se separa en dos partes que <strong>no se mezclan</strong>: <code style="font-family:var(--mono)">logica/</code> tiene solo matemática (nada de botones ni ventanas — se podría probar desde una consola de Python sin abrir la app), e <code style="font-family:var(--mono)">interfaz/</code> tiene solo lo visual (Flet). Cuando resolvés una función, la información viaja así:</p>
+      </div>
+
+      <div class="flujo">
+        <div class="flujo-paso">
+          <span class="archivo">interfaz/*_view.py</span>
+          <span class="titulo">Texto ingresado</span>
+          <span class="desc">Ej. "f(x) = x**2 - 4*x + 3"</span>
+        </div>
+        <div class="flujo-flecha">→</div>
+        <div class="flujo-paso">
+          <span class="archivo">logica/parser.py</span>
+          <span class="titulo">interpretar_funcion()</span>
+          <span class="desc">Valida el texto y lo convierte en un objeto de sympy</span>
+        </div>
+        <div class="flujo-flecha">→</div>
+        <div class="flujo-paso">
+          <span class="archivo">logica/metodos/*.py</span>
+          <span class="titulo">resolver()</span>
+          <span class="desc">Aplica el método (deriva, itera, etc.)</span>
+        </div>
+        <div class="flujo-flecha">→</div>
+        <div class="flujo-paso">
+          <span class="archivo">dataclass</span>
+          <span class="titulo">Resultado</span>
+          <span class="desc">Un objeto con cada paso ya calculado</span>
+        </div>
+        <div class="flujo-flecha">→</div>
+        <div class="flujo-paso">
+          <span class="archivo">interfaz/*_view.py</span>
+          <span class="titulo">Tarjetas y pestañas</span>
+          <span class="desc">Solo pinta lo que ya viene calculado</span>
+        </div>
+      </div>
+
+      <div class="prose">
+        <p class="muted">Por eso cada método vive en su propio archivo dentro de <code style="font-family:var(--mono)">logica/metodos/</code>, con una única función <code style="font-family:var(--mono)">resolver(...)</code> como punto de entrada. Si el profesor pregunta "¿dónde está el método X", la respuesta siempre es ese archivo.</p>
+      </div>
+    </section>
+
+    <section id="parser">
+      <div class="kicker">Paso previo a los tres métodos</div>
+      <h2>1. Leer la función que escribe el usuario</h2>
+      <div class="prose">
+        <p>Antes de aplicar cualquier método hay que convertir el texto <code style="font-family:var(--mono)">"f(x) = x^2 - 4*x + 3"</code> en algo con lo que sympy pueda derivar y resolver. Eso lo hace <code style="font-family:var(--mono)">interpretar_funcion()</code> en <code style="font-family:var(--mono)">logica/parser.py</code>, en dos partes.</p>
+      </div>
+
+      <h3>a) Una expresión regular separa nombre, variable y fórmula</h3>
+      <div class="code-card">
+        <div class="code-head"><span class="code-file">logica/parser.py</span><span class="code-lineas">línea 37</span></div>
+        <pre><code><span class="ln">patron = r'^\s*([A-Za-z]\w*)\s*\(\s*([A-Za-z]\w*)\s*\)\s*=\s*(.+)$'</span>
+<span class="ln">match = re.match(patron, entrada)</span></code></pre>
+      </div>
+      <dl class="explica">
+        <div class="fila"><dt>([A-Za-z]\w*)</dt><dd>Grupo 1: el <strong>nombre</strong> de la función (la "f" de "f(x)"). Letra inicial, luego letras/números/guión bajo.</dd></div>
+        <div class="fila"><dt>\(...\)</dt><dd>Los paréntesis literales alrededor de la <strong>variable</strong> — grupo 2, misma regla que el nombre.</dd></div>
+        <div class="fila"><dt>=\s*(.+)$</dt><dd>Todo lo que sigue al "=" hasta el final del texto es el grupo 3: la <strong>expresión</strong> a derivar/resolver.</dd></div>
+      </dl>
+
+      <h3>b) sympy interpreta la expresión, pero con una lista blanca</h3>
+      <p class="muted">Esta es la parte que más suele llamar la atención al profesor: por qué hay un diccionario que parece "vacío a propósito".</p>
+      <div class="code-card">
+        <div class="code-head"><span class="code-file">logica/parser.py</span><span class="code-lineas">líneas 27–33</span></div>
+        <pre><code><span class="ln">_GLOBAL_DICT_SEGURO = {</span>
+<span class="ln">    "__builtins__": {},</span>
+<span class="ln">    "Integer": sp.Integer,</span>
+<span class="ln">    "Float": sp.Float,</span>
+<span class="ln">    "Rational": sp.Rational,</span>
+<span class="ln">    "Symbol": sp.Symbol,</span>
+<span class="ln">}</span></code></pre>
+      </div>
+      <div class="nota seguridad">
+        <div class="badge seguridad">Seguridad</div>
+        <div class="nota-titulo">¿Por qué "__builtins__": {}?</div>
+        <p><code style="font-family:var(--mono)">sympy.parse_expr</code> internamente evalúa texto como código Python. Sin restricciones, alguien podría escribir algo como <code style="font-family:var(--mono)">f(x) = __import__('os').system('...')</code> y ejecutar comandos arbitrarios en la máquina. Al reemplazar <code style="font-family:var(--mono)">__builtins__</code> por un diccionario vacío, ninguna función nativa de Python (<code style="font-family:var(--mono)">open</code>, <code style="font-family:var(--mono)">exec</code>, <code style="font-family:var(--mono)">import</code>, etc.) queda disponible — solo lo que agregamos a mano, que son puros constructores numéricos de sympy.</p>
+      </div>
+      <p class="muted">Después, si sobra algún símbolo que no sea la variable declarada (por ejemplo escribiste "y" sin querer), <code style="font-family:var(--mono)">interpretar_funcion</code> lo detecta con <code style="font-family:var(--mono)">funcion.free_symbols - {variable}</code> y tira un error claro en vez de dejar pasar una función mal escrita.</p>
+    </section>
+
+    <!-- =================== MÉTODO 1 =================== -->
+    <section id="metodo-derivada">
+      <div class="kicker">Método 1 de 3 · logica/metodos/criterio_segunda_derivada.py</div>
+      <h2>2. Criterio de la primera y segunda derivada</h2>
+      <div class="prose">
+        <p>Es el método "clásico" de optimización sin restricciones: sirve para hallar máximos y mínimos locales de <em>f(x)</em> de forma exacta (simbólica), sin iterar ni aproximar. Opcionalmente se puede dar un <strong>intervalo [a, b]</strong>: entonces solo se consideran los puntos críticos de ese tramo (útil con seno o coseno, que tienen muchísimos picos y valles).</p>
+      </div>
+      <ol class="pasos">
+        <li><strong>Derivar</strong> <em>f(x)</em> para obtener <em>f'(x)</em>.</li>
+        <li><strong>Igualar a cero</strong> y resolver <em>f'(x) = 0</em> → esas soluciones son los <strong>puntos críticos</strong>.</li>
+        <li><strong>Derivar otra vez</strong> para obtener <em>f''(x)</em> (mide la concavidad).</li>
+        <li><strong>Evaluar el signo</strong> de <em>f''(c)</em> en cada punto crítico <em>c</em>:
+          <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+            <span class="badge dato" style="background:var(--good-soft);color:var(--good);">f''(c) &gt; 0 → mínimo</span>
+            <span class="badge dato" style="background:var(--bad-soft);color:var(--bad);">f''(c) &lt; 0 → máximo</span>
+            <span class="badge dato" style="background:var(--warn-soft);color:var(--warn);">f''(c) = 0 → indeterminado</span>
+          </div>
+        </li>
+      </ol>
+
+      <h3 id="metodo-derivada-codigo">El código, paso por paso</h3>
+      <div class="code-card">
+        <div class="code-head"><span class="code-file">criterio_segunda_derivada.py</span></div>
+        <pre><code><span class="ln">a, b = leer_intervalo(a, b)   <span class="c"># (None, None) si no se dio intervalo</span></span>
+<span class="ln">nombre, x, f = interpretar_funcion(funcion_txt)</span>
+<span class="ln"></span>
+<span class="ln"><span class="c"># Paso 1: derivar la función.</span></span>
+<span class="ln hl">f1 = sp.diff(f, x)</span>
+<span class="ln"></span>
+<span class="ln"><span class="c"># Paso 2: igualar la primera derivada a cero y resolver -&gt; puntos críticos.</span></span>
+<span class="ln hl">if a is None:</span>
+<span class="ln hl">    criticos = sp.solve(sp.Eq(f1, 0), x)</span>
+<span class="ln hl">    criticos_reales = [c for c in criticos if getattr(c, "is_real", True)]</span>
+<span class="ln hl">else:</span>
+<span class="ln hl">    criticos_reales = criticos_en_intervalo(f1, x, a, b)</span><span class="ln"></span>
+<span class="ln"><span class="c"># Paso 3: derivar otra vez, para poder evaluar la concavidad.</span></span>
+<span class="ln hl">f2 = sp.diff(f1, x)</span></code></pre>
+      </div>
+      <dl class="explica">
+        <div class="fila"><dt>sp.diff(f, x)</dt><dd>Deriva simbólicamente — no es una aproximación numérica, es la derivada exacta que da sympy.</dd></div>
+        <div class="fila"><dt>sp.solve(sp.Eq(f1, 0), x)</dt><dd>Resuelve la ecuación <em>f'(x) = 0</em> y devuelve <strong>todas</strong> las soluciones (pueden ser reales, complejas, o ninguna).</dd></div>
+        <div class="fila"><dt>[c for c in criticos if ...]</dt><dd><span class="badge bucle">Lista por comprensión</span> equivalente a un <code style="font-family:var(--mono)">for</code> que arma una lista nueva: recorre cada solución <code style="font-family:var(--mono)">c</code> y se queda solo con las que son reales (<code style="font-family:var(--mono)">getattr(c, "is_real", True)</code> — si sympy no puede decidirlo, la deja pasar por defecto).</dd></div>
+      </dl>
+
+      <h3>Con un intervalo [a, b]: <code style="font-family:var(--mono)">criticos_en_intervalo</code></h3>
+      <p class="muted">Vive en su propio archivo, <code style="font-family:var(--mono)">logica/busqueda_en_intervalo.py</code>, para no recargar el método.</p>
+      <div class="code-card">
+        <div class="code-head"><span class="code-file">logica/busqueda_en_intervalo.py</span></div>
+        <pre><code><span class="ln hl">soluciones = sp.solveset(sp.Eq(f1, 0), x, sp.Interval(a, b))</span>
+<span class="ln hl">if isinstance(soluciones, sp.FiniteSet):</span>
+<span class="ln">    ...  <span class="c"># todas las soluciones exactas dentro de [a, b]</span></span>
+<span class="ln hl">return _criticos_numericos(f1, x, a, b)   <span class="c"># plan B</span></span></code></pre>
+      </div>
+      <dl class="explica">
+        <div class="fila"><dt>sp.solveset(..., Interval)</dt><dd>A diferencia de <code style="font-family:var(--mono)">solve</code>, devuelve <strong>todas</strong> las soluciones que caben en el intervalo (por ejemplo π/2, 3π/2 y 5π/2 para <code style="font-family:var(--mono)">sin(x)</code> en [0, 10]).</dd></div>
+        <div class="fila"><dt>_criticos_numericos</dt><dd><span class="badge bucle">Bucle for</span> Plan B si sympy no logra una solución exacta (ej. <code style="font-family:var(--mono)">x·sin(x)</code>): se recorre el intervalo en 4000 puntos, se detecta dónde <em>f'</em> cambia de signo y se afina cada raíz por <strong>bisección</strong> (partir el tramo a la mitad 60 veces). No detecta raíces dobles.</dd></div>
+        <div class="fila"><dt>TOLERANCIA_CERO</dt><dd>Los puntos hallados numéricamente tienen decimales; ahí un <em>f''</em> menor que 1e-7 en valor absoluto cuenta como 0 (indeterminado), por el error de redondeo.</dd></div>
+      </dl>
+      <div class="nota">
+        <div class="nota-titulo">Máximo en un intervalo ≠ máximo local</div>
+        <p>El criterio de la 2ª derivada solo entrega máximos y mínimos <strong>locales</strong>. Para el máximo de una función en un intervalo cerrado también hay que comparar los <strong>extremos</strong> del intervalo: el "Ejemplo rápido" de la página <em>Cóncavas y convexas</em> lo hace con <code style="font-family:var(--mono)">f(x) = 2x³ − 3x² − 12x + 5</code> en [−2, 4] (máximo local en x = −1, pero el máximo real está en el extremo x = 4, con f = 37).</p>
+      </div>
+
+      <div class="code-card">
+        <div class="code-head"><span class="code-file">criterio_segunda_derivada.py</span></div>
+        <pre><code><span class="ln">puntos = []</span>
+<span class="ln">puntos_para_grafica = []</span>
+<span class="ln">etiquetas_para_grafica = []</span>
+<span class="ln hl">for c in criticos_reales:</span>
+<span class="ln hl">    puntos.append(_construir_punto_critico(c, f, f2, x, x_tex))</span>
+<span class="ln"></span>
+<span class="ln hl">    coordenadas = _coordenadas_para_grafica(c, f, x)</span>
+<span class="ln hl">    if coordenadas is not None:</span>
+<span class="ln hl">        puntos_para_grafica.append(coordenadas)</span>
+<span class="ln hl">        etiquetas_para_grafica.append(f"({coordenadas[0]:.2f}, {coordenadas[1]:.2f})")</span></code></pre>
+      </div>
+      <div class="badge bucle">Bucle for</div>
+      <p class="muted" style="margin-top:2px;">Este <code style="font-family:var(--mono)">for</code> recorre <strong>cada punto crítico encontrado</strong> (puede haber 0, 1 o varios) y, por cada uno, hace dos cosas: (1) llama a <code style="font-family:var(--mono)">_construir_punto_critico</code> para clasificarlo como máximo/mínimo/indeterminado, y (2) si el punto se puede convertir a número real (a veces sympy deja una solución en forma simbólica que no se puede graficar), lo guarda para dibujarlo en la gráfica con su etiqueta de coordenadas.</p>
+
+      <div class="code-card">
+        <div class="code-head"><span class="code-file">criterio_segunda_derivada.py</span></div>
+        <pre><code><span class="ln">def _clasificar_punto_critico(valor_f2):</span>
+<span class="ln">    <span class="c"># A partir del signo de f''(c), decide condición / tipo / clasificación.</span></span>
+<span class="ln hl">    if valor_f2.is_positive:</span>
+<span class="ln hl">        return "&gt; 0", "Mínimo", "convexa"</span>
+<span class="ln hl">    if valor_f2.is_negative:</span>
+<span class="ln hl">        return "&lt; 0", "Máximo", "cóncava"</span>
+<span class="ln">    return "= 0", "Indeterminado", "Convexa y Cóncava"</span></code></pre>
+      </div>
+      <div class="badge condicion">Condición (if)</div>
+      <p class="muted" style="margin-top:2px;">Acá está el criterio matemático de la segunda derivada, traducido directo a código: dos preguntas en cadena. Si ninguna de las dos es cierta (f'' vale exactamente 0), cae al <code style="font-family:var(--mono)">return</code> final: "Indeterminado". <code style="font-family:var(--mono)">.is_positive</code> / <code style="font-family:var(--mono)">.is_negative</code> son propiedades que sympy calcula sobre la expresión simbólica, no comparaciones numéricas con errores de redondeo.</p>
+
+      <h3>Ejemplo trabajado</h3>
+      <div class="prose"><p>Con <code style="font-family:var(--mono)">f(x) = x**2 - 4*x + 3</code>:</p></div>
+      <div class="tabla-wrap">
+        <table>
+          <caption>Cada fila es un valor que ya calculó <code style="font-family:var(--mono)">resolver()</code></caption>
+          <thead><tr><th>Paso</th><th>Resultado</th></tr></thead>
+          <tbody>
+            <tr><td>f'(x)</td><td>2*x - 4</td></tr>
+            <tr><td>f'(x) = 0</td><td>2*x - 4 = 0</td></tr>
+            <tr><td>x crítico</td><td>x = 2</td></tr>
+            <tr><td>f''(x)</td><td>2</td></tr>
+            <tr><td>f''(2)</td><td>2 &gt; 0</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="resultado">
+        <span class="icono">✅</span>
+        <span class="txt">f'' es constante e igual a <b>2 &gt; 0</b> en todo punto → <b>x = 2</b> es un <b>mínimo</b>, y f(2) = <b>-1</b>.</span>
+      </div>
+    </section>
+
+    <!-- =================== MÉTODO 2 =================== -->
+    <section id="metodo-newton">
+      <div class="kicker">Método 2 de 3 · logica/metodos/newton_raphson.py</div>
+      <h2>3. Newton-Raphson</h2>
+      <div class="prose">
+        <p>A diferencia del método anterior, este <strong>no resuelve de forma exacta</strong>: busca una raíz de <em>f(x) = 0</em> (un cero de la función) acercándose de a poco, partiendo de un punto inicial <em>x₀</em> que elige el usuario.</p>
+      </div>
+      <ol class="pasos">
+        <li>Empezar en un punto <strong>x₀</strong> elegido por el usuario.</li>
+        <li>En cada vuelta, calcular la <strong>recta tangente</strong> a la curva en ese punto y ver dónde cruza el eje x:
+          <div class="nota" style="margin:10px 0 0;padding:12px 16px;">
+            <span style="font-family:var(--serif);font-size:18px;">x<sub>n+1</sub> = x<sub>n</sub> − f(x<sub>n</sub>) / f'(x<sub>n</sub>)</span>
+          </div>
+        </li>
+        <li>Repetir usando ese nuevo punto, hasta que <strong>ya casi no cambie</strong> (el cambio es menor que el margen de error) o se agote el número máximo de vueltas.</li>
+      </ol>
+
+      <h3 id="metodo-newton-codigo">El código, paso por paso</h3>
+      <div class="code-card">
+        <div class="code-head"><span class="code-file">newton_raphson.py</span></div>
+        <pre><code><span class="ln hl">for numero_iteracion in range(1, max_iteraciones + 1):</span>
+<span class="ln hl">    valor_f = _valor_numerico(f_lamb, x_actual)</span>
+<span class="ln hl">    valor_f1 = _valor_numerico(f1_lamb, x_actual)</span>
+<span class="ln"></span>
+<span class="ln hl">    if abs(valor_f1) &lt; 1e-12:</span>
+<span class="ln hl">        raise ValueError(</span>
+<span class="ln">            f"f'(x) se anula en x = {x_actual:.6f}: Newton-Raphson no puede "</span>
+<span class="ln">            "continuar. Prueba con otro punto inicial."</span>
+<span class="ln">        )</span>
+<span class="ln"></span>
+<span class="ln hl">    x_siguiente = x_actual - valor_f / valor_f1</span>
+<span class="ln hl">    error = abs(x_siguiente - x_actual)</span>
+<span class="ln"></span>
+<span class="ln">    iteraciones.append(IteracionNewton(...))  <span class="c"># fila para la tabla</span></span>
+<span class="ln"></span>
+<span class="ln hl">    x_actual = x_siguiente</span>
+<span class="ln"></span>
+<span class="ln hl">    if error &lt; tolerancia:</span>
+<span class="ln hl">        convergio = True</span>
+<span class="ln hl">        break</span></code></pre>
+      </div>
+      <div class="badge bucle">Bucle for</div>
+      <p class="muted" style="margin-top:2px;">Este es el corazón del método. <code style="font-family:var(--mono)">range(1, max_iteraciones + 1)</code> pone un techo (por defecto 100 vueltas) para que nunca quede colgado si la función no converge. Dentro de cada vuelta:</p>
+      <dl class="explica">
+        <div class="fila"><dt>valor_f, valor_f1</dt><dd>Evalúan <em>f</em> y <em>f'</em> en el punto actual — <strong>numéricamente</strong> (con <code style="font-family:var(--mono)">sp.lambdify</code>, no simbólicamente), porque acá ya no hace falta una fórmula exacta, solo números rápidos.</dd></div>
+        <div class="fila"><dt>if abs(valor_f1) &lt; 1e-12</dt><dd><span class="badge condicion">Condición</span> de seguridad: si la tangente queda casi horizontal (<em>f'(x) ≈ 0</em>), dividir por ella dispararía un error de división por cero o un salto absurdo — se corta con un mensaje claro en vez de romper la app.</dd></div>
+        <div class="fila"><dt>x_siguiente = ...</dt><dd>Es la fórmula de Newton-Raphson de arriba, escrita tal cual.</dd></div>
+        <div class="fila"><dt>if error &lt; tolerancia: break</dt><dd>La condición de <strong>parada</strong>: en cuanto el cambio entre dos puntos seguidos es menor que el margen de error que puso el usuario, se marca <code style="font-family:var(--mono)">convergio = True</code> y <code style="font-family:var(--mono)">break</code> corta el <code style="font-family:var(--mono)">for</code> ahí mismo — no hace falta llegar a las 100 vueltas.</dd></div>
+      </dl>
+
+      <h3>Ejemplo trabajado</h3>
+      <div class="prose"><p><code style="font-family:var(--mono)">f(x) = x**2 - 2</code>, x₀ = 1, margen = 0.000001 (busca la raíz cuadrada de 2):</p></div>
+      <div class="tabla-wrap">
+        <table>
+          <caption>Tabla real que genera <code style="font-family:var(--mono)">resolver()</code> — una fila por vuelta del for</caption>
+          <thead><tr><th>n</th><th>xₙ</th><th>f(xₙ)</th><th>f'(xₙ)</th><th>xₙ₊₁</th><th>error</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>1.000000</td><td>-1.000000</td><td>2.000000</td><td>1.500000</td><td>0.500000</td></tr>
+            <tr><td>2</td><td>1.500000</td><td>0.250000</td><td>3.000000</td><td>1.416667</td><td>0.083333</td></tr>
+            <tr><td>3</td><td>1.416667</td><td>0.006944</td><td>2.833333</td><td>1.414216</td><td>0.002451</td></tr>
+            <tr><td>4</td><td>1.414216</td><td>0.000006</td><td>2.828431</td><td>1.414214</td><td>0.000002</td></tr>
+            <tr class="final"><td>5</td><td>1.414214</td><td>0.000000</td><td>2.828427</td><td>1.414214</td><td>0.000000</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="resultado">
+        <span class="icono">✅</span>
+        <span class="txt">Convergió en <b>5</b> iteraciones a <b>x ≈ 1.414214</b> (= √2, con seis decimales exactos).</span>
+      </div>
+    </section>
+
+    <!-- =================== MÉTODO 3 =================== -->
+    <section id="metodo-aurea">
+      <div class="kicker">Método 3 de 3 · logica/metodos/seccion_aurea.py</div>
+      <h2>4. Método de la razón dorada (sección áurea)</h2>
+      <div class="prose">
+        <p>Encuentra un mínimo o máximo <strong>sin usar derivadas</strong>: en vez de eso, va achicando un intervalo <em>[a, b]</em> que sabemos que contiene al óptimo, comparando el valor de la función en dos puntos internos elegidos con la razón áurea R = (√5 − 1)/2 ≈ 0.618 (= 1/φ, con φ = (1 + √5)/2 ≈ 1.618).</p>
+      </div>
+      <ol class="pasos">
+        <li>Partir de un intervalo <strong>[a, b]</strong> elegido por el usuario.</li>
+        <li>Ubicar dos puntos internos: <em>x₁ = (1 − R)·(b − a) + a</em> y <em>x₂ = R·(b − a) + a</em>.</li>
+        <li>Comparar <em>f(x₁)</em> con <em>f(x₂)</em> y quedarse con [a, x₂] o [x₁, b] según la tabla de abajo (el otro tramo <strong>no puede</strong> contener el óptimo).</li>
+        <li>Repetir hasta que el intervalo sea más angosto que el margen de error.</li>
+      </ol>
+
+      <h3 id="metodo-aurea-codigo">El código, paso por paso</h3>
+      <div class="code-card">
+        <div class="code-head"><span class="code-file">seccion_aurea.py</span></div>
+        <pre><code><span class="ln hl">def es_mejor(valor_1, valor_2):</span>
+<span class="ln">    <span class="c">"""True si el punto 1 es mejor candidato, según se busque min o max."""</span></span>
+<span class="ln hl">    return valor_1 &lt; valor_2 if buscar == "min" else valor_1 &gt; valor_2</span></code></pre>
+      </div>
+      <p class="muted">Función chica pero clave: es lo que hace que <strong>un solo método</strong> sirva tanto para buscar mínimo como máximo, sin duplicar código. Es un <code style="font-family:var(--mono)">if</code>/<code style="font-family:var(--mono)">else</code> escrito como expresión (operador ternario): si se busca un mínimo, "mejor" significa "menor"; si se busca un máximo, significa "mayor".</p>
+
+      <div class="code-card">
+        <div class="code-head"><span class="code-file">seccion_aurea.py</span></div>
+        <pre><code><span class="ln hl">for numero_iteracion in range(1, max_iteraciones + 1):</span>
+<span class="ln">    <span class="c"># Paso 1: ubicar los dos puntos interiores con la razón áurea R.</span></span>
+<span class="ln hl">    x1 = (1 - RAZON_AUREA) * (b - a) + a</span>
+<span class="ln hl">    x2 = RAZON_AUREA * (b - a) + a</span>
+<span class="ln"></span>
+<span class="ln hl">    valor_x1 = _valor_numerico(f_lamb, x1)</span>
+<span class="ln hl">    valor_x2 = _valor_numerico(f_lamb, x2)</span>
+<span class="ln"></span>
+<span class="ln hl">    a_inicio, b_inicio = a, b   <span class="c"># la fila de la tabla muestra a y b ANTES de reemplazar</span></span>
+<span class="ln"></span>
+<span class="ln">    <span class="c"># Paso 2: se toma [a, x2] (se reemplaza b) o [x1, b] (se reemplaza a).</span></span>
+<span class="ln hl">    if es_mejor(valor_x1, valor_x2):</span>
+<span class="ln hl">        b = x2</span>
+<span class="ln hl">    else:</span>
+<span class="ln hl">        a = x1</span>
+<span class="ln"></span>
+<span class="ln">    iteraciones.append(IteracionAurea(...))  <span class="c"># fila para la tabla</span></span>
+<span class="ln"></span>
+<span class="ln">    <span class="c"># Paso 3: repetir hasta que el intervalo sea angosto (convergió).</span></span>
+<span class="ln hl">    if (b - a) &lt; tolerancia:</span>
+<span class="ln hl">        convergio = True</span>
+<span class="ln hl">        break</span></code></pre>
+      </div>
+
+      <div class="tabla-wrap">
+        <table>
+          <caption>Qué intervalo se toma en cada vuelta (verificado con las 4 combinaciones)</caption>
+          <thead><tr><th>Se busca</th><th>f(x₁) &lt; f(x₂)</th><th>f(x₁) &gt; f(x₂)</th></tr></thead>
+          <tbody>
+            <tr><td>Mínimo</td><td>[a, x₂]</td><td>[x₁, b]</td></tr>
+            <tr><td>Máximo</td><td>[x₁, b]</td><td>[a, x₂]</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <dl class="explica">
+        <div class="fila"><dt>x1 = (1-R)·(b-a) + a</dt><dd>El punto interior más cercano a <em>a</em>. (Antes estaba escrito como <code style="font-family:var(--mono)">b - R·(b-a)</code>: es el mismo valor, ahora en la forma estándar.)</dd></div>
+        <div class="fila"><dt>x2 = R·(b-a) + a</dt><dd>El punto interior más cercano a <em>b</em>, simétrico al anterior.</dd></div>
+        <div class="fila"><dt>a_inicio, b_inicio</dt><dd>Guardan el intervalo con el que <strong>empieza</strong> la vuelta: por eso la fila 1 de la tabla muestra el a y el b que ingresó el usuario, y recién la fila 2 muestra el intervalo ya reemplazado.</dd></div>
+        <div class="fila"><dt>if es_mejor(...): b = x2</dt><dd><span class="badge condicion">Condición</span> que decide qué extremo del intervalo mover. Achicar el intervalo reasignando <code style="font-family:var(--mono)">a</code> o <code style="font-family:var(--mono)">b</code> es literalmente "descartar" ese pedazo — no se vuelve a mirar en la siguiente vuelta.</dd></div>
+        <div class="fila"><dt>if (b - a) &lt; tolerancia</dt><dd>Misma idea de parada que en Newton-Raphson, pero midiendo el <strong>ancho del intervalo</strong> en vez del cambio entre dos puntos.</dd></div>
+      </dl>
+
+      <h3>Ejemplo trabajado</h3>
+      <div class="prose"><p><code style="font-family:var(--mono)">f(x) = (x - 2)**2 + 1</code>, intervalo [0, 5], buscando mínimo con margen de error 0.3 (para que se vea completo en pocas filas):</p></div>
+      <div class="tabla-wrap">
+        <table>
+          <caption>Cada fila muestra el intervalo con el que EMPIEZA la vuelta; la fila 1 es el [a, b] ingresado</caption>
+          <thead><tr><th>n</th><th>a</th><th>b</th><th>x₁</th><th>x₂</th><th>f(x₁)</th><th>f(x₂)</th><th>decisión</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>0.000000</td><td>5.000000</td><td>1.909830</td><td>3.090170</td><td>1.008131</td><td>2.188471</td><td style="text-align:left">f(x1) &lt; f(x2)  →  [a, x2] = [0.000000, 3.090170]</td></tr>
+            <tr><td>2</td><td>0.000000</td><td>3.090170</td><td>1.180340</td><td>1.909830</td><td>1.671843</td><td>1.008131</td><td style="text-align:left">f(x1) &gt; f(x2)  →  [x1, b] = [1.180340, 3.090170]</td></tr>
+            <tr><td>3</td><td>1.180340</td><td>3.090170</td><td>1.909830</td><td>2.360680</td><td>1.008131</td><td>1.130090</td><td style="text-align:left">f(x1) &lt; f(x2)  →  [a, x2] = [1.180340, 2.360680]</td></tr>
+            <tr><td>4</td><td>1.180340</td><td>2.360680</td><td>1.631190</td><td>1.909830</td><td>1.136021</td><td>1.008131</td><td style="text-align:left">f(x1) &gt; f(x2)  →  [x1, b] = [1.631190, 2.360680]</td></tr>
+            <tr><td>5</td><td>1.631190</td><td>2.360680</td><td>1.909830</td><td>2.082039</td><td>1.008131</td><td>1.006730</td><td style="text-align:left">f(x1) &gt; f(x2)  →  [x1, b] = [1.909830, 2.360680]</td></tr>
+            <tr class="final"><td>6</td><td>1.909830</td><td>2.360680</td><td>2.082039</td><td>2.188471</td><td>1.006730</td><td>1.035521</td><td style="text-align:left">f(x1) &lt; f(x2)  →  [a, x2] = [1.909830, 2.188471]</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="resultado">
+        <span class="icono">✅</span>
+        <span class="txt">El intervalo quedó en <b>[1.91, 2.19]</b> (ancho &lt; 0.3) → óptimo aproximado en <b>x ≈ 2.05</b>, f(x) ≈ <b>1.00</b> (el mínimo real está en x = 2, f(2) = 1).</span>
+      </div>
+    </section>
+
+    <section id="graficador">
+      <div class="kicker">Compartido por los tres métodos · logica/graficador.py</div>
+      <h2>5. Cómo se dibuja la gráfica</h2>
+      <div class="prose">
+        <p>Los tres métodos terminan llamando a <code style="font-family:var(--mono)">graficar_funcion(...)</code> para armar la imagen que se ve en la pestaña "Gráfica". Dos partes de ese archivo suelen generar preguntas.</p>
+      </div>
+
+      <h3>Evaluar la función sin que un solo punto raro rompa todo</h3>
+      <div class="code-card">
+        <div class="code-head"><span class="code-file">graficador.py · evaluar_en_puntos()</span></div>
+        <pre><code><span class="ln">def evaluar_en_puntos(f_lamb, xs):</span>
+<span class="ln">    ys = np.full(xs.shape, np.nan)</span>
+<span class="ln">    with np.errstate(all="ignore"):</span>
+<span class="ln hl">        for i, xv in enumerate(xs):</span>
+<span class="ln hl">            try:</span>
+<span class="ln hl">                yv = f_lamb(xv)</span>
+<span class="ln hl">                yv = complex(yv)</span>
+<span class="ln hl">                if abs(yv.imag) &lt; 1e-9 and np.isfinite(yv.real):</span>
+<span class="ln hl">                    ys[i] = yv.real</span>
+<span class="ln hl">            except Exception:</span>
+<span class="ln hl">                pass</span>
+<span class="ln">    return ys</span></code></pre>
+      </div>
+      <div class="badge bucle">Bucle for</div>
+      <p class="muted" style="margin-top:2px;">La gráfica se arma evaluando la función en 800 puntos de x (<code style="font-family:var(--mono)">xs</code>) para saber a qué altura (y) dibujar la curva en cada uno. Este <code style="font-family:var(--mono)">for</code> recorre esos 800 puntos <strong>uno por uno</strong>, con dos cuidados:</p>
+      <dl class="explica">
+        <div class="fila"><dt>try / except</dt><dd>Si en algún <em>x</em> la función no está definida (ej. <code style="font-family:var(--mono)">ln(x)</code> con <em>x ≤ 0</em>), <code style="font-family:var(--mono)">f_lamb(xv)</code> tira una excepción — se atrapa y ese punto queda como <code style="font-family:var(--mono)">NaN</code> (vacío) en vez de tumbar toda la gráfica.</dd></div>
+        <div class="fila"><dt>complex(yv) / .imag</dt><dd>Algunas funciones (raíces de negativos, etc.) devuelven un número complejo en vez de real. Se descarta ese punto salvo que la parte imaginaria sea prácticamente cero (error de redondeo), en cuyo caso se usa la parte real.</dd></div>
+      </dl>
+
+      <h3>Cortar la curva en las asíntotas</h3>
+      <div class="code-card">
+        <div class="code-head"><span class="code-file">graficador.py · _construir_figura()</span></div>
+        <pre><code><span class="ln"><span class="c"># Corta el trazo en las asíntotas: sin esto matplotlib une los dos lados</span></span>
+<span class="ln"><span class="c"># con una raya vertical falsa (típico en 1/x o tan(x)).</span></span>
+<span class="ln hl">ys_trazo = ys.copy()</span>
+<span class="ln hl">salto = (y_hi - y_lo) * 0.5</span>
+<span class="ln hl">d = np.abs(np.diff(ys))</span>
+<span class="ln hl">ys_trazo[1:][np.isfinite(d) & (d &gt; salto)] = np.nan</span></code></pre>
+      </div>
+      <p class="muted">Sin este truco, una función como <code style="font-family:var(--mono)">1/x</code> se vería con una línea vertical falsa uniendo "-∞" con "+∞" en x = 0. <code style="font-family:var(--mono)">np.diff(ys)</code> calcula cuánto salta la curva de un punto al siguiente; si el salto es más grande que la mitad de todo el alto visible del gráfico, se asume que es una asíntota y ese tramo se "levanta el lápiz" (se pone en <code style="font-family:var(--mono)">NaN</code>, que matplotlib no dibuja).</p>
+
+      <h3>Zoom de la gráfica (rueda, botones o intervalo)</h3>
+      <div class="prose">
+        <p>Cada resultado trae una función <code style="font-family:var(--mono)">redibujar(x_min, x_max)</code> que devuelve la imagen para cualquier ventana de x. La interfaz (<code style="font-family:var(--mono)">grafica_con_zoom</code> en <code style="font-family:var(--mono)">interfaz/componentes.py</code>) la llama cada vez que cambia la ventana. Los ejes tienen una posición <strong>fija</strong> dentro de la figura (<code style="font-family:var(--mono)">EJES_IZQUIERDA</code>, <code style="font-family:var(--mono)">EJES_ANCHO</code>): así, la posición del cursor se traduce exactamente a un valor de x y el zoom "de la rueda" queda justo donde está el mouse. El eje y se recalcula cada vez con lo visible.</p>
+      </div>
+      <p class="muted">Dibujar con matplotlib tarda ~0.2 s, demasiado para hacerlo en cada "clic" de la rueda. Por eso se combinan tres trucos:</p>
+      <dl class="explica">
+        <div class="fila"><dt>Vista previa</dt><dd>Apenas gira la rueda, la imagen que ya está en pantalla se estira horizontalmente para aparentar la nueva ventana, mientras se dibuja la buena.</dd></div>
+        <div class="fila"><dt>La última gana</dt><dd>El dibujo corre en segundo plano (<code style="font-family:var(--mono)">asyncio.to_thread</code>); si llegan más giros mientras tanto, las ventanas intermedias se saltan y solo se dibuja la más reciente.</dd></div>
+        <div class="fila"><dt>Caché</dt><dd>Se recuerdan las últimas 40 imágenes: volver a "Restablecer" o repetir un zoom es instantáneo.</dd></div>
+      </dl>
+    </section>
+
+    <section id="preguntas">
+      <div class="kicker">Para repasar antes de sustentar</div>
+      <h2>Preguntas que podría hacer el profesor</h2>
+
+      <details class="qa">
+        <summary><span><span class="p">P.</span>¿Por qué separaron logica/ de interfaz/?</span></summary>
+        <div class="cuerpo">Para poder probar y explicar la matemática sin depender de la interfaz gráfica — cada <code>resolver()</code> es una función normal de Python que se puede llamar desde una consola, sin abrir la app. También significa que agregar un método nuevo (por ejemplo, para el módulo de Dinámica que está "Próximamente") no obliga a tocar nada de la interfaz.</div>
+      </details>
+
+      <details class="qa">
+        <summary><span><span class="p">P.</span>¿Qué pasa si la función no tiene puntos críticos reales?</span></summary>
+        <div class="cuerpo">En el criterio de la 2ª derivada, <code>criticos_reales</code> queda como lista vacía y el <code>for</code> simplemente no itera ninguna vez — <code>puntos</code> queda vacío y la interfaz muestra "No se encontraron valores críticos reales" en vez de romperse.</div>
+      </details>
+
+      <details class="qa">
+        <summary><span><span class="p">P.</span>¿Qué pasa si Newton-Raphson no converge?</span></summary>
+        <div class="cuerpo">El <code>for</code> agota las <code>max_iteraciones</code> (100 por defecto) sin que el <code>if error &lt; tolerancia</code> se cumpla nunca, así que <code>convergio</code> se queda en <code>False</code>. La interfaz lo muestra igual, pero con el mensaje "No convergió" en vez de "Convergió", usando el último valor obtenido.</div>
+      </details>
+
+      <details class="qa">
+        <summary><span><span class="p">P.</span>¿Por qué Newton-Raphson necesita f' y la razón dorada no?</span></summary>
+        <div class="cuerpo">Newton-Raphson usa la pendiente de la tangente (f') para decidir hacia dónde moverse — por eso converge muy rápido, pero necesita que la función sea derivable. La razón dorada solo compara <em>valores</em> de f en dos puntos, así que funciona incluso con funciones no derivables, a cambio de converger más despacio.</div>
+      </details>
+
+      <details class="qa">
+        <summary><span><span class="p">P.</span>¿Por qué la razón dorada usa R ≈ 0.618 y no la mitad del intervalo?</span></summary>
+        <div class="cuerpo">Si se partiera el intervalo por la mitad (como en bisección), habría que volver a evaluar la función en <em>ambos</em> puntos nuevos cada vez. Con la proporción áurea, uno de los dos puntos internos de la vuelta anterior <strong>coincide</strong> con uno de los nuevos — en una versión optimizada del algoritmo eso ahorra la mitad de las evaluaciones. En este proyecto se prioriza la claridad del código (se recalculan los dos puntos cada vez), pero la proporción φ es la que se usa siempre, sea cual sea la implementación.</div>
+      </details>
+
+      <details class="qa">
+        <summary><span><span class="p">P.</span>¿Por qué el diccionario de sympy tiene "__builtins__": {}?</span></summary>
+        <div class="cuerpo">Ver la sección <a href="#parser">"Leer la función"</a> — evita que alguien ejecute código Python arbitrario escribiendo algo malicioso en el campo de la función.</div>
+      </details>
+
+
+      <details class="qa">
+        <summary><span><span class="p">P.</span>¿Cómo se buscan los puntos críticos de <code>sin(x)</code>, que tiene infinitos?</span></summary>
+        <div class="cuerpo">Con un intervalo [a, b]: <code>criticos_en_intervalo</code> usa <code>sp.solveset(..., Interval(a, b))</code>, que devuelve todas las soluciones exactas dentro del tramo (π/2, 3π/2, 5π/2... en [0, 10]). Si sympy no puede (ej. <code>x·sin(x)</code>), recorre el intervalo buscando cambios de signo de <em>f'</em> y afina cada raíz por bisección.</div>
+      </details>
+
+      <details class="qa">
+        <summary><span><span class="p">P.</span>¿Por qué el máximo en [−2, 4] no es el máximo local?</span></summary>
+        <div class="cuerpo">Porque en un intervalo cerrado el máximo también puede estar en un <strong>extremo</strong>. Para <code>2x³ − 3x² − 12x + 5</code> el máximo local es x = −1 (f = 12), pero f(4) = 37 es mayor: el máximo del intervalo está en x = 4. El criterio de la 2ª derivada solo ve puntos críticos, así que hay que comparar también f(a) y f(b).</div>
+      </details>
+
+      <details class="qa">
+        <summary><span><span class="p">P.</span>¿Cómo hace zoom la gráfica sin sentirse lenta?</span></summary>
+        <div class="cuerpo">Vista previa instantánea (se estira la imagen actual), dibujo en segundo plano de solo la última ventana pedida, y caché de imágenes ya dibujadas. Ver la sección "Zoom de la gráfica".</div>
+      </details>
+
+      <details class="qa">
+        <summary><span><span class="p">P.</span>¿Por qué la fila 1 de la razón dorada muestra el intervalo original?</span></summary>
+        <div class="cuerpo">Porque la fila describe la iteración: con qué [a, b] empezó, qué puntos x₁ y x₂ se compararon y qué intervalo se tomó. El código guarda <code>a_inicio, b_inicio</code> antes de reemplazar a o b.</div>
+      </details>
+
+      <details class="qa">
+        <summary><span><span class="p">P.</span>¿Dónde se decide el color / forma de cada tarjeta en la interfaz?</span></summary>
+        <div class="cuerpo">En <code>interfaz/tema.py</code> están todos los colores centralizados (por ejemplo <code>VERDE</code>, <code>ERROR</code>, <code>TARJETA_MORADA</code>). Ningún archivo de vista tiene un color "hardcodeado" suelto — todos importan de ahí, así que cambiar la paleta entera es tocar un solo archivo.</div>
+      </details>
+    </section>
+
+  </main>
+</div>
+
+<footer>
+  Universidad Nacional Mayor de San Marcos · Facultad de Ciencias Matemáticas · Programación No Lineal y Dinámica.
+</footer>
+
+<script>
+  (function(){
+    var enlaces = Array.prototype.slice.call(document.querySelectorAll('nav.toc a'));
+    var secciones = enlaces.map(function(a){ return document.querySelector(a.getAttribute('href')); }).filter(Boolean);
+    function marcar(){
+      var y = window.scrollY + 90;
+      var actual = secciones[0];
+      secciones.forEach(function(s){ if (s.offsetTop <= y) actual = s; });
+      enlaces.forEach(function(a){
+        var destino = document.querySelector(a.getAttribute('href'));
+        a.classList.toggle('activo', destino === actual);
+      });
+    }
+    document.addEventListener('scroll', marcar, {passive:true});
+    marcar();
+  })();
+</script>

@@ -146,3 +146,56 @@ def interpretar_funcion_multivariable(entrada):
         )
 
     return nombre, variables, funcion
+
+
+def interpretar_restriccion(entrada, variables):
+    """Interpreta una restricción de igualdad para multiplicadores de
+    Lagrange, usando las variables ya detectadas en la función objetivo.
+
+    Acepta varios formatos, todos equivalentes a una restricción g(x) = 0:
+        x + y = 10
+        g(x, y) = x + y - 10
+        x**2 + y**2 = 25
+
+    Devuelve la expresión g (tal que la restricción es "g = 0").
+    """
+    texto = entrada.strip()
+    if not texto:
+        raise ValueError("Ingresa una restricción.")
+
+    local_dict = dict(_FUNCIONES_PERMITIDAS)
+    for v in variables:
+        local_dict[str(v)] = v
+
+    def _parsear(expr_txt):
+        try:
+            return parse_expr(
+                expr_txt,
+                local_dict=local_dict,
+                global_dict=_GLOBAL_DICT_SEGURO,
+                transformations=_TRANSFORMACIONES,
+            )
+        except Exception:
+            raise ValueError(f"No se pudo interpretar la restricción: '{expr_txt}'")
+
+    # Si viene con nombre de función (ej. "g(x, y) = ..."), se usa solo la
+    # expresión del lado derecho — ya se espera que sea la forma g(x) = 0.
+    patron_nombre = r'^\s*[A-Za-z]\w*\s*\([^)]*\)\s*=\s*(.+)$'
+    coincidencia = re.match(patron_nombre, texto)
+
+    if coincidencia:
+        g = _parsear(coincidencia.group(1).strip())
+    elif "=" in texto:
+        izquierda, derecha = texto.split("=", 1)
+        g = _parsear(izquierda.strip()) - _parsear(derecha.strip())
+    else:
+        g = _parsear(texto)
+
+    extra = g.free_symbols - set(variables)
+    if extra:
+        raise ValueError(
+            "La restricción usa símbolos que no están en la función objetivo: "
+            f"{', '.join(str(s) for s in extra)}"
+        )
+
+    return g

@@ -86,7 +86,12 @@ def _hoja(nodo, nivel, activo, al_navegar, atenuado):
 
 
 def _grupo(nodo, nivel, activo, al_navegar, al_refrescar, atenuado):
-    """Encabezado con flecha + los hijos (visibles solo si el grupo está abierto)."""
+    """Encabezado con flecha + los hijos (visibles solo si el grupo está abierto).
+
+    El título navega a la página del grupo (su "destino", ej. la portada
+    "Funciones de varias variables"); la flecha, aparte, solo abre o cierra
+    la lista de hijos — son dos áreas clicables independientes para no
+    perder ninguna de las dos acciones."""
     etiqueta = nodo["etiqueta"]
     abierto = ESTADO_GRUPOS.get(etiqueta)
     if abierto is None:
@@ -96,6 +101,9 @@ def _grupo(nodo, nivel, activo, al_navegar, al_refrescar, atenuado):
     def alternar(e):
         ESTADO_GRUPOS[etiqueta] = not abierto
         al_refrescar()
+
+    def navegar_al_grupo(e):
+        al_navegar(nodo["destino"])
 
     controles_fila = []
     if "icono" in nodo:
@@ -115,16 +123,38 @@ def _grupo(nodo, nivel, activo, al_navegar, al_refrescar, atenuado):
         titulo = _texto(etiqueta, 14.5 if nivel == 0 else (13.5 if nivel == 1 else 13), activo=False, negrita=nivel < 2)
     controles_fila.append(titulo)
 
+    tiene_pagina_propia = bool(nodo.get("destino")) and not atenuado_aqui
+
+    titulo_click = ft.Container(
+        content=ft.Row(controls=controles_fila, spacing=8),
+        expand=True,
+        padding=ft.Padding.symmetric(vertical=9),
+        border_radius=6,
+        ink=tiene_pagina_propia,
+        tooltip="Ir a esta página" if tiene_pagina_propia else None,
+        on_click=navegar_al_grupo if tiene_pagina_propia else None,
+    )
+
     flecha = iconos.EXPANDIR_ARRIBA if abierto else iconos.EXPANDIR_ABAJO
-    controles_fila.append(icono(flecha, size=16, color=tema.SIDEBAR_TEXTO_SUAVE))
+    boton_flecha = ft.Container(
+        content=icono(flecha, size=16, color=tema.SIDEBAR_TEXTO_SUAVE),
+        padding=ft.Padding.all(9),
+        border_radius=6,
+        ink=not atenuado_aqui,
+        tooltip="Mostrar/ocultar" if not atenuado_aqui else None,
+        on_click=None if atenuado_aqui else alternar,
+    )
 
     encabezado = ft.Container(
-        content=ft.Row(controls=controles_fila, spacing=8),
+        content=ft.Row(
+            controls=[titulo_click, boton_flecha],
+            spacing=4,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        ),
         border_radius=6,
-        padding=ft.Padding.symmetric(vertical=9, horizontal=12 if nivel == 0 else 8),
-        ink=True,
+        padding=ft.Padding.symmetric(vertical=3, horizontal=12 if nivel == 0 else 8),
         opacity=0.6 if atenuado_aqui else 1.0,
-        on_click=alternar,
+        on_click=alternar if (not tiene_pagina_propia and not atenuado_aqui) else None,
     )
 
     controles = [encabezado]

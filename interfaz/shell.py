@@ -14,10 +14,12 @@ from .concavas_view import build_concavas_view
 from .gradiente_view import build_gradiente_view
 from .informacion_view import build_informacion_view
 from .inicio_view import build_inicio_view
+from .lagrange_view import build_lagrange_view
 from .newton_view import build_newton_view
 from .pnl_view import build_pnl_view
 from .sidebar import build_sidebar
 from .topbar import build_topbar
+from .varias_variables_view import build_varias_variables_view
 
 # Páginas que se visitaron antes de la actual, para el botón "Volver".
 historial = []
@@ -60,6 +62,10 @@ def build_shell(page: ft.Page, activo="inicio", precarga=None):
         controles = build_newton_view(page, precarga)
     elif activo == "gradiente":
         controles = build_gradiente_view(page, precarga)
+    elif activo == "lagrange":
+        controles = build_lagrange_view(page, precarga)
+    elif activo == "varias_variables":
+        controles = build_varias_variables_view(navegar_a)
     elif activo == "informacion":
         controles = build_informacion_view()
     else:

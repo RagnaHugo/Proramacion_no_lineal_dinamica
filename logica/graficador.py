@@ -387,6 +387,23 @@ def _leyenda_tipos(ax, puntos, **kwargs):
               edgecolor=_paleta["rejilla"], framealpha=0.95, **kwargs)
 
 
+_X_DECORATIVA, _Y_DECORATIVA = sp.symbols("x y")
+_EXPR_DECORATIVA = 3 * sp.exp(-(_X_DECORATIVA ** 2 + _Y_DECORATIVA ** 2) / 7)
+_cache_decorativa = {}
+
+
+def ilustracion_superficie_decorativa():
+    """Superficie 3D genérica (sin datos de ningún método) para usar como
+    imagen de portada en encabezados — ej. "Funciones de varias variables".
+    Se cachea por modo de color (claro/oscuro), ya que `graficar_superficie`
+    lee la paleta activa en el momento de dibujar."""
+    if _paleta["fondo"] in _cache_decorativa:
+        return _cache_decorativa[_paleta["fondo"]]
+    imagen = graficar_superficie(_EXPR_DECORATIVA, _X_DECORATIVA, _Y_DECORATIVA, [], azimut=-55, elevacion=25)
+    _cache_decorativa[_paleta["fondo"]] = imagen
+    return imagen
+
+
 def graficar_superficie(expr, var_x, var_y, puntos, azimut=-60, elevacion=28):
     """Superficie 3D z = f(x, y) con sus curvas de nivel proyectadas en el piso.
 
@@ -489,5 +506,67 @@ def graficar_curvas_nivel(expr, var_x, var_y, puntos):
         barra.ax.tick_params(length=0, labelsize=8)
         barra.set_label(f"f({var_x}, {var_y})", fontsize=9)
         _leyenda_tipos(ax, puntos, loc="upper right")
+
+    return _a_base64(fig)
+
+
+def graficar_curvas_nivel_restriccion(expr, restriccion, var_x, var_y, puntos):
+    """Igual que `graficar_curvas_nivel`, pero además dibuja la curva de la
+    restricción g(x, y) = 0 (línea punteada) — así se ve la tangencia entre
+    una curva de nivel de f y la restricción en cada punto óptimo, que es
+    la idea geométrica detrás de los multiplicadores de Lagrange.
+
+    puntos: lista de (x, y, z, tipo), igual que en `graficar_curvas_nivel`.
+    """
+    cx, cy, radio = ventana_2v([(p[0], p[1]) for p in puntos])
+    malla = np.linspace(-radio, radio, 160)
+    X, Y = np.meshgrid(cx + malla, cy + malla)
+    f_lamb = sp.lambdify((var_x, var_y), expr, modules=["numpy"])
+    Z, z_lo, z_hi = _recortar_z(_evaluar_malla(f_lamb, X, Y), [p[2] for p in puntos])
+
+    g_lamb = sp.lambdify((var_x, var_y), restriccion, modules=["numpy"])
+    G = _evaluar_malla(g_lamb, X, Y)
+
+    with matplotlib.rc_context(_estilo()):
+        fig = Figure(figsize=(ANCHO_FIGURA_2V, ALTO_FIGURA_2V), dpi=140)
+        fig.patch.set_facecolor(_paleta["fondo"])
+        ax = fig.add_axes([0.11, 0.10, 0.70, 0.84])
+        _estilizar_ejes_2d(ax)
+        ax.grid(False)
+
+        niveles = np.linspace(z_lo, z_hi, 22)
+        relleno = ax.contourf(X, Y, Z, levels=niveles, cmap=MAPA_COLORES, alpha=0.9)
+        ax.contour(X, Y, Z, levels=niveles, colors=_paleta["fondo"], linewidths=0.6,
+                   linestyles="solid", alpha=0.6)
+
+        if np.isfinite(G).any():
+            ax.contour(X, Y, G, levels=[0], colors=_paleta["derivada"], linewidths=2.2, zorder=4)
+        linea_restriccion = Line2D([], [], color=_paleta["derivada"], linewidth=2.2, label="g(x, y) = 0")
+
+        for indice, (px, py, pz, tipo) in enumerate(puntos, start=1):
+            color = _paleta.get(tipo, _paleta["inconcluso"])
+            _marcar_punto(ax, px, py, color)
+            _etiqueta_con_caja(ax, f"P{indice}", (px, py), color)
+
+        ax.set_xlim(cx - radio, cx + radio)
+        ax.set_ylim(cy - radio, cy + radio)
+        ax.set_aspect("equal", adjustable="box")
+        ax.set_xlabel(str(var_x))
+        ax.set_ylabel(str(var_y))
+
+        barra_ax = fig.add_axes([0.85, 0.10, 0.03, 0.84])
+        barra = fig.colorbar(relleno, cax=barra_ax)
+        barra.outline.set_visible(False)
+        barra.ax.tick_params(length=0, labelsize=8)
+        barra.set_label(f"f({var_x}, {var_y})", fontsize=9)
+
+        tipos_presentes = [p[3] for p in puntos]
+        manejadores = [linea_restriccion]
+        for t in dict.fromkeys(tipos_presentes):
+            manejadores.append(Line2D([], [], marker="o", linestyle="", markersize=7,
+                                       markerfacecolor=_paleta.get(t, _paleta["inconcluso"]),
+                                       markeredgecolor=_paleta["fondo"], label=t.capitalize()))
+        ax.legend(handles=manejadores, fontsize=8.5, facecolor=_paleta["fondo"],
+                  edgecolor=_paleta["rejilla"], framealpha=0.95, loc="upper right")
 
     return _a_base64(fig)

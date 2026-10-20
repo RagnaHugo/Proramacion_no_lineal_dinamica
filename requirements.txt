@@ -1,4 +1,10 @@
 flet==0.86.5
+# flet instala flet-web solo al arrancar en modo web (ver main.py); lo
+# fijamos acá para que quede resuelto desde el build, junto con una versión
+# de fastapi que todavía soporta "openapi_prefix" (lo usa flet_web por
+# dentro) — versiones de fastapi más nuevas la quitaron y rompen el arranque.
+flet-web==0.86.5
+fastapi==0.141.1
 matplotlib==3.11.1
 numpy==2.5.2
 sympy==1.14.0

@@ -72,37 +72,53 @@ def renderizar_matriz(matriz, prefijo="H = ", color="#0F172A", fontsize=15):
                 fila_vals.append(sp.latex(val))
             elementos.append(fila_vals)
 
-        ancho = max(1.8, cols * 0.95 + (0.9 if prefijo else 0.4))
-        alto = max(0.9, filas * 0.6)
+        # El ancho de cada columna se calcula según el texto más largo que
+        # contiene (no un valor fijo por columna): con expresiones largas
+        # (Hessianas simbólicas, más variables, etc.) un ancho fijo hacía que
+        # el texto se saliera de su celda y se superpusiera con la vecina.
+        anchos_cols = [
+            max(1.0, 0.45 + max(len(elementos[i][j]) for i in range(filas)) * 0.16)
+            for j in range(cols)
+        ]
+        ancho_prefijo = 0.9 if prefijo else 0.25
+        margen = 0.35
+        ancho = ancho_prefijo + sum(anchos_cols) + margen * 2
+        alto = max(0.9, filas * 0.62)
+
         fig, ax = plt.subplots(figsize=(ancho, alto), dpi=200)
         fig.patch.set_alpha(0.0)
         ax.patch.set_alpha(0.0)
         ax.axis("off")
+        ax.set_xlim(0, ancho)
+        ax.set_ylim(0, alto)
 
-        x_inicio = 0.05
+        x_izq = margen
         if prefijo:
             prefijo_tex = prefijo.replace(" ", r"\ ")
-            ax.text(x_inicio, 0.5, f"${prefijo_tex}$", fontsize=fontsize, color=color, va="center", ha="left")
-            x_inicio += 0.28 if cols > 1 else 0.35
+            ax.text(x_izq, alto / 2, f"${prefijo_tex}$", fontsize=fontsize, color=color, va="center", ha="left")
+            x_izq += ancho_prefijo
 
-        x_izq = x_inicio
-        x_der = 0.95
+        col_centros = []
+        cursor = x_izq + margen
+        for j in range(cols):
+            col_centros.append(cursor + anchos_cols[j] / 2)
+            cursor += anchos_cols[j]
+        x_der = cursor + margen * 0.4
 
-        col_xs = [x_izq + 0.06 + j * ((x_der - x_izq - 0.12) / max(1, cols - 1)) for j in range(cols)] if cols > 1 else [(x_izq + x_der) / 2]
-        row_ys = [0.80 - i * (0.60 / max(1, filas - 1)) for i in range(filas)] if filas > 1 else [0.5]
+        row_ys = (
+            [alto - 0.4 - i * ((alto - 0.8) / max(1, filas - 1)) for i in range(filas)]
+            if filas > 1 else [alto / 2]
+        )
 
         for i in range(filas):
             for j in range(cols):
-                ax.text(col_xs[j], row_ys[i], f"${elementos[i][j]}$", fontsize=fontsize, color=color, va="center", ha="center")
+                ax.text(col_centros[j], row_ys[i], f"${elementos[i][j]}$", fontsize=fontsize, color=color, va="center", ha="center")
 
-        y_sup = max(row_ys) + 0.14
-        y_inf = min(row_ys) - 0.14
-        d = 0.03
+        y_sup = max(row_ys) + 0.3
+        y_inf = min(row_ys) - 0.3
+        d = 0.08
         ax.plot([x_izq + d, x_izq, x_izq, x_izq + d], [y_sup, y_sup, y_inf, y_inf], color=color, lw=1.5)
         ax.plot([x_der - d, x_der, x_der, x_der - d], [y_sup, y_sup, y_inf, y_inf], color=color, lw=1.5)
-
-        ax.set_xlim(0, 1)
-        ax.set_ylim(0, 1)
 
         buf = io.BytesIO()
         fig.savefig(buf, format="png", transparent=True, bbox_inches="tight", pad_inches=0.04, dpi=200)

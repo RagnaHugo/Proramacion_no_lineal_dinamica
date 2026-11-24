@@ -27,23 +27,26 @@ COL_ENTRADA = {"xs": 12, "lg": 4}
 COL_TABS = {"xs": 12, "lg": 8}
 
 EJEMPLOS = [
-    ("Ejemplo 1 (Máximo)", "f(x, y) = x*y", "x + y = 10"),
-    ("Ejemplo 2 (Mínimo)", "f(x, y) = x**2 + y**2", "x + y = 10"),
-    ("Ejemplo 3 (Círculo)", "f(x, y) = x + y", "x**2 + y**2 = 8"),
-    ("Ejemplo 4 (Tres variables)", "f(x, y, z) = x + y + z", "x**2 + y**2 + z**2 = 1"),
+    ("Ejemplo 1 (Máximo)", "f(x, y) = x*y", ["x + y = 10"]),
+    ("Ejemplo 2 (Mínimo)", "f(x, y) = x**2 + y**2", ["x + y = 10"]),
+    ("Ejemplo 3 (Círculo)", "f(x, y) = x + y", ["x**2 + y**2 = 8"]),
+    ("Ejemplo 4 (Tres variables)", "f(x, y, z) = x + y + z", ["x**2 + y**2 + z**2 = 1"]),
+    ("Ejemplo 5 (Dos restricciones)", "f(x, y, z) = x**2 + y**2 + z**2", ["x + y + z = 1", "x - y = 0"]),
 ]
 
+MAX_RESTRICCIONES = 4
+
 PASOS_METODO = [
-    "Construir el Lagrangiano L = f − λ·g.",
-    "Igualar ∇L = 0 (incluye la restricción g = 0) y resolver el sistema.",
-    "Construir la Hessiana orlada, bordeada por ∇g.",
+    "Construir el Lagrangiano L = f − Σ λᵢ·gᵢ (un multiplicador por restricción).",
+    "Igualar ∇L = 0 (incluye cada restricción gᵢ = 0) y resolver el sistema.",
+    "Construir la Hessiana orlada, bordeada por los gradientes de las restricciones.",
     "Clasificar cada punto: mínimo, máximo o punto de silla.",
 ]
 
 
 _estado_guardado = {
     "funcion": "",
-    "restriccion": "",
+    "restricciones": [""],
     "resultado": None,
 }
 
@@ -63,7 +66,7 @@ def build_lagrange_view(page: ft.Page, precarga=None):
 
     def _guardar_campos(e=None):
         _estado_guardado["funcion"] = input_funcion.value
-        _estado_guardado["restriccion"] = input_restriccion.value
+        _estado_guardado["restricciones"] = [c.value for c in campos_restriccion]
 
     input_funcion = ft.TextField(
         hint_text="Ej: f(x, y) = x*y",
@@ -77,17 +80,80 @@ def build_lagrange_view(page: ft.Page, precarga=None):
         on_change=_guardar_campos,
     )
 
-    input_restriccion = ft.TextField(
-        hint_text="Ej: x + y = 10",
-        bgcolor=tema.TARJETA,
-        border_color=tema.BORDE,
-        color=tema.TEXTO,
-        border_radius=10,
-        height=tema.ALTURA_CONTROL,
-        content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
-        expand=True,
-        on_change=_guardar_campos,
+    # Lista dinámica de restricciones: arranca con un campo y se pueden
+    # agregar más (hasta MAX_RESTRICCIONES), cada una con su botón de quitar.
+    campos_restriccion = []
+    filas_restriccion = ft.Column(spacing=8)
+    boton_agregar_restriccion = ft.TextButton(
+        content=ft.Row(
+            [icono(iconos.IDEA, size=14, color=tema.MORADO), ft.Text("Agregar restricción", size=12.5)],
+            spacing=6, tight=True,
+        ),
     )
+
+    def _reconstruir_filas_restriccion():
+        filas = []
+        for i, campo in enumerate(campos_restriccion):
+            fila_controles = [campo]
+            if len(campos_restriccion) > 1:
+                fila_controles.append(
+                    ft.Container(
+                        content=icono(iconos.LIMPIAR, size=15, color=tema.TEXTO_SUAVE),
+                        width=tema.ALTURA_CONTROL,
+                        height=tema.ALTURA_CONTROL,
+                        border_radius=8,
+                        bgcolor=tema.FONDO,
+                        alignment=ft.Alignment(0, 0),
+                        ink=True,
+                        tooltip="Quitar esta restricción",
+                        on_click=_quitar_restriccion(campo),
+                    )
+                )
+            filas.append(ft.Row(controls=fila_controles, spacing=4))
+        filas_restriccion.controls = filas
+        boton_agregar_restriccion.visible = len(campos_restriccion) < MAX_RESTRICCIONES
+
+    def _nuevo_campo_restriccion(valor=""):
+        indice = len(campos_restriccion) + 1
+        hint = "Ej: x + y = 10" if indice == 1 else f"Restricción {indice}, ej: x - z = 0"
+        campo = ft.TextField(
+            value=valor,
+            hint_text=hint,
+            bgcolor=tema.TARJETA,
+            border_color=tema.BORDE,
+            color=tema.TEXTO,
+            border_radius=10,
+            height=tema.ALTURA_CONTROL,
+            content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
+            expand=True,
+            on_change=_guardar_campos,
+        )
+        campos_restriccion.append(campo)
+        return campo
+
+    def _quitar_restriccion(campo):
+        def handler(e):
+            if len(campos_restriccion) > 1 and campo in campos_restriccion:
+                campos_restriccion.remove(campo)
+                _reconstruir_filas_restriccion()
+                _guardar_campos()
+                page.update()
+        return handler
+
+    def on_agregar_restriccion(e=None):
+        if len(campos_restriccion) >= MAX_RESTRICCIONES:
+            return
+        _nuevo_campo_restriccion()
+        _reconstruir_filas_restriccion()
+        page.update()
+
+    boton_agregar_restriccion.on_click = on_agregar_restriccion
+
+    def _fijar_restricciones(valores):
+        campos_restriccion.clear()
+        for valor in (valores or [""]):
+            _nuevo_campo_restriccion(valor)
+        _reconstruir_filas_restriccion()
 
     campo_variables = ft.TextField(
         label="Variables (se detectan solas)",
@@ -102,15 +168,15 @@ def build_lagrange_view(page: ft.Page, precarga=None):
 
     if precarga:
         input_funcion.value = precarga.get("funcion", "")
-        input_restriccion.value = precarga.get("restriccion", "")
+        valores_restriccion = precarga.get("restricciones") or [precarga.get("restriccion", "")]
+        _fijar_restricciones(valores_restriccion)
         _estado_guardado["funcion"] = input_funcion.value
-        _estado_guardado["restriccion"] = input_restriccion.value
+        _estado_guardado["restricciones"] = valores_restriccion
         _estado_guardado["resultado"] = None
     else:
         if _estado_guardado["funcion"]:
             input_funcion.value = _estado_guardado["funcion"]
-        if _estado_guardado["restriccion"]:
-            input_restriccion.value = _estado_guardado["restriccion"]
+        _fijar_restricciones(_estado_guardado.get("restricciones") or [""])
 
     mensaje_error = ft.Text("", size=13, color=tema.ERROR, visible=False)
 
@@ -243,8 +309,14 @@ def build_lagrange_view(page: ft.Page, precarga=None):
                             ),
                             ft.Column(
                                 controls=[
-                                    ft.Text("Multiplicador:", size=12, color=tema.TEXTO_SUAVE),
-                                    imagen_formula(punto.lambda_img, height=28),
+                                    ft.Text(
+                                        "Multiplicador:" if len(punto.lambdas_imgs) == 1 else "Multiplicadores:",
+                                        size=12, color=tema.TEXTO_SUAVE,
+                                    ),
+                                    ft.Row(
+                                        controls=[imagen_formula(img, height=28) for img in punto.lambdas_imgs],
+                                        spacing=12, wrap=True,
+                                    ),
                                 ],
                                 spacing=2,
                             ),
@@ -441,8 +513,11 @@ def build_lagrange_view(page: ft.Page, precarga=None):
                             spacing=12,
                         ),
                         ft.Container(height=6),
-                        ft.Text("Multiplicador λ:", size=11, color=tema.TEXTO_SUAVE, weight=ft.FontWeight.BOLD),
-                        imagen_formula(p.lambda_img, height=26),
+                        ft.Text(
+                            "Multiplicador λ:" if len(p.lambdas_imgs) == 1 else "Multiplicadores λᵢ:",
+                            size=11, color=tema.TEXTO_SUAVE, weight=ft.FontWeight.BOLD,
+                        ),
+                        ft.Row(controls=[imagen_formula(img, height=26) for img in p.lambdas_imgs], spacing=10, wrap=True),
                         ft.Text("Hessiana orlada evaluada:", size=11, color=tema.TEXTO_SUAVE, weight=ft.FontWeight.BOLD),
                         imagen_formula(p.hessiana_orlada_img, height=60),
                         ft.Text(f"Valores propios (espacio tangente): {p.valores_propios_str}", size=11, color=tema.TEXTO_SUAVE),
@@ -468,17 +543,24 @@ def build_lagrange_view(page: ft.Page, precarga=None):
             ft.Container(height=6),
         ]
 
-        lineas.append(ft.Text("Paso 1. Identificar la función y la restricción", size=14.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO))
+        titulo_paso1 = "Paso 1. Identificar la función y la restricción" if len(resultado.restricciones) == 1 else "Paso 1. Identificar la función y las restricciones"
+        lineas.append(ft.Text(titulo_paso1, size=14.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO))
         lineas.append(imagen_formula(resultado.funcion_img, height=32))
-        lineas.append(imagen_formula(resultado.restriccion_img, height=28))
+        for img in resultado.restricciones_imgs:
+            lineas.append(imagen_formula(img, height=28))
         lineas.append(ft.Text(
-            f"Variables independientes detectadas: {resultado.variables_str} (dimensión n = {len(resultado.variables)}).",
+            f"Variables independientes detectadas: {resultado.variables_str} (dimensión n = {len(resultado.variables)}, "
+            f"con {len(resultado.restricciones)} restricción(es)).",
             size=13, color=tema.TEXTO_SUAVE,
         ))
         lineas.append(ft.Container(height=8))
 
-        lineas.append(ft.Text("Paso 2. Construir el Lagrangiano L = f − λ·g", size=14.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO))
+        titulo_paso2 = "Paso 2. Construir el Lagrangiano L = f − λ·g" if len(resultado.restricciones) == 1 else "Paso 2. Construir el Lagrangiano L = f − Σ λᵢ·gᵢ"
+        lineas.append(ft.Text(titulo_paso2, size=14.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO))
         lineas.append(ft.Text(
+            "Cada multiplicador λᵢ convierte una restricción en una copia «ponderada» que se resta "
+            "de la función objetivo, transformando el problema con restricciones en uno sin ellas:"
+            if len(resultado.restricciones) > 1 else
             "El multiplicador λ convierte el problema con restricción en uno sin restricciones, "
             "sumando una copia «ponderada» de la restricción a la función objetivo:",
             size=12.5, color=tema.TEXTO_SUAVE,
@@ -486,10 +568,14 @@ def build_lagrange_view(page: ft.Page, precarga=None):
         lineas.append(imagen_formula(resultado.lagrangiano_img, height=32))
         lineas.append(ft.Container(height=8))
 
+        plural_restricciones = len(resultado.restricciones) > 1
         lineas.append(ft.Text("Paso 3. Plantear la condición ∇L = 0 y resolver", size=14.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO))
         lineas.append(ft.Text(
-            "Las derivadas parciales de L respecto a cada variable y a λ deben anularse "
-            "(la última ecuación es, en realidad, la restricción original):",
+            ("Las derivadas parciales de L respecto a cada variable y a cada λᵢ deben anularse "
+             "(las últimas ecuaciones son, en realidad, las restricciones originales):")
+            if plural_restricciones else
+            ("Las derivadas parciales de L respecto a cada variable y a λ deben anularse "
+             "(la última ecuación es, en realidad, la restricción original):"),
             size=12.5, color=tema.TEXTO_SUAVE,
         ))
         for img in resultado.sistema_imgs:
@@ -505,7 +591,7 @@ def build_lagrange_view(page: ft.Page, precarga=None):
                     controls=[
                         ft.Text(f"• P_{p.indice}:", size=13, weight=ft.FontWeight.BOLD, color=tema.ACENTO),
                         imagen_formula(p.coordenadas_img, height=26),
-                        imagen_formula(p.lambda_img, height=26),
+                        *[imagen_formula(img, height=26) for img in p.lambdas_imgs],
                         ft.Text("→", size=13, color=tema.TEXTO_SUAVE),
                         imagen_formula(p.valor_funcion_img, height=26),
                     ],
@@ -517,8 +603,11 @@ def build_lagrange_view(page: ft.Page, precarga=None):
 
         lineas.append(ft.Text("Paso 4. Construir la Hessiana orlada", size=14.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO))
         lineas.append(ft.Text(
-            "Se bordea la Hessiana de L (respecto a las variables) con el gradiente de la restricción, "
-            "en la primera fila y columna:",
+            ("Se bordea la Hessiana de L (respecto a las variables) con los gradientes de todas las "
+             "restricciones, en las primeras filas y columnas:")
+            if plural_restricciones else
+            ("Se bordea la Hessiana de L (respecto a las variables) con el gradiente de la restricción, "
+             "en la primera fila y columna:"),
             size=12.5, color=tema.TEXTO_SUAVE,
         ))
         lineas.append(imagen_formula(resultado.hessiana_orlada_img, height=70))
@@ -528,10 +617,15 @@ def build_lagrange_view(page: ft.Page, precarga=None):
             "Paso 5. Evaluar en cada punto crítico y clasificar", size=14.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO,
         ))
         lineas.append(ft.Text(
-            "Se proyecta la Hessiana de L sobre el espacio tangente a la restricción (las direcciones "
-            "que no violan ∇g · v = 0) y se mira el signo de sus valores propios — equivalente al "
-            "criterio clásico de los menores de la Hessiana orlada: definida positiva → mínimo; "
-            "definida negativa → máximo; indefinida → punto silla.",
+            ("Se proyecta la Hessiana de L sobre el espacio tangente común a todas las restricciones "
+             "(las direcciones que no violan ∇gᵢ · v = 0 para ninguna i) y se mira el signo de sus "
+             "valores propios — equivalente al criterio clásico de los menores de la Hessiana orlada: "
+             "definida positiva → mínimo; definida negativa → máximo; indefinida → punto silla.")
+            if plural_restricciones else
+            ("Se proyecta la Hessiana de L sobre el espacio tangente a la restricción (las direcciones "
+             "que no violan ∇g · v = 0) y se mira el signo de sus valores propios — equivalente al "
+             "criterio clásico de los menores de la Hessiana orlada: definida positiva → mínimo; "
+             "definida negativa → máximo; indefinida → punto silla."),
             size=12.5, color=tema.TEXTO_SUAVE,
         ))
 
@@ -646,10 +740,10 @@ def build_lagrange_view(page: ft.Page, precarga=None):
     # ---------------------------------------------------------------- EVENTOS
     def on_resolver(e=None):
         txt_funcion = input_funcion.value.strip()
-        txt_restriccion = input_restriccion.value.strip()
+        txts_restricciones = [c.value.strip() for c in campos_restriccion if c.value and c.value.strip()]
         _guardar_campos()
-        if not txt_funcion or not txt_restriccion:
-            mensaje_error.value = "Ingresa la función objetivo y la restricción antes de resolver."
+        if not txt_funcion or not txts_restricciones:
+            mensaje_error.value = "Ingresa la función objetivo y al menos una restricción antes de resolver."
             mensaje_error.visible = True
             campo_variables.value = ""
             resultado_slot.content = marcador_vacio
@@ -658,7 +752,7 @@ def build_lagrange_view(page: ft.Page, precarga=None):
 
         mensaje_error.visible = False
         try:
-            resultado = resolver_lagrange(txt_funcion, txt_restriccion)
+            resultado = resolver_lagrange(txt_funcion, txts_restricciones)
             _estado_guardado["resultado"] = resultado
             campo_variables.value = resultado.variables_str
             resultado_slot.content = _construir_tabs(resultado)
@@ -671,21 +765,21 @@ def build_lagrange_view(page: ft.Page, precarga=None):
 
     def on_limpiar(e=None):
         input_funcion.value = ""
-        input_restriccion.value = ""
+        _fijar_restricciones([""])
         campo_variables.value = ""
         _estado_guardado["funcion"] = ""
-        _estado_guardado["restriccion"] = ""
+        _estado_guardado["restricciones"] = [""]
         _estado_guardado["resultado"] = None
         mensaje_error.visible = False
         resultado_slot.content = marcador_vacio
         page.update()
 
-    def cargar_ejemplo(funcion_ejemplo, restriccion_ejemplo):
+    def cargar_ejemplo(funcion_ejemplo, restricciones_ejemplo):
         def handler(e):
             input_funcion.value = funcion_ejemplo
-            input_restriccion.value = restriccion_ejemplo
+            _fijar_restricciones(list(restricciones_ejemplo))
             _estado_guardado["funcion"] = funcion_ejemplo
-            _estado_guardado["restriccion"] = restriccion_ejemplo
+            _estado_guardado["restricciones"] = list(restricciones_ejemplo)
             _estado_guardado["resultado"] = None
             on_resolver()
         return handler
@@ -710,7 +804,7 @@ def build_lagrange_view(page: ft.Page, precarga=None):
     )
 
     chips_ejemplos = []
-    for titulo, funcion_ej, restriccion_ej in EJEMPLOS:
+    for titulo, funcion_ej, restricciones_ej in EJEMPLOS:
         chips_ejemplos.append(
             ft.Container(
                 content=ft.Text(titulo, size=11.5, color=tema.ACENTO, weight=ft.FontWeight.W_500),
@@ -718,8 +812,8 @@ def build_lagrange_view(page: ft.Page, precarga=None):
                 padding=ft.Padding.symmetric(vertical=5, horizontal=10),
                 border_radius=16,
                 ink=True,
-                tooltip=f"{funcion_ej}   ·   {restriccion_ej}",
-                on_click=cargar_ejemplo(funcion_ej, restriccion_ej),
+                tooltip=f"{funcion_ej}   ·   {' ; '.join(restricciones_ej)}",
+                on_click=cargar_ejemplo(funcion_ej, restricciones_ej),
             )
         )
 
@@ -729,8 +823,14 @@ def build_lagrange_view(page: ft.Page, precarga=None):
             controls=[
                 ft.Text("Función objetivo  f(x, y)", size=12.5, color=tema.TEXTO_SUAVE),
                 input_funcion,
-                ft.Text("Restricción  g(x, y) = 0", size=12.5, color=tema.TEXTO_SUAVE),
-                input_restriccion,
+                ft.Row(
+                    controls=[
+                        ft.Text("Restricción(es)  gᵢ(x) = 0", size=12.5, color=tema.TEXTO_SUAVE, expand=True),
+                        boton_agregar_restriccion,
+                    ],
+                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                ),
+                filas_restriccion,
                 campo_variables,
                 ft.Container(height=4),
                 boton_resolver,
@@ -801,7 +901,7 @@ def build_lagrange_view(page: ft.Page, precarga=None):
     )
     columna_derecha = ft.Container(col=COL_TABS, content=resultado_slot)
 
-    if precarga and input_funcion.value and input_restriccion.value:
+    if precarga and input_funcion.value and any(c.value for c in campos_restriccion):
         on_resolver()
 
     encabezado = ft.Container(

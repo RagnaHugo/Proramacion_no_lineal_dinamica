@@ -1,17 +1,19 @@
 """Método de los multiplicadores de Lagrange para funciones de varias
-variables sujetas a una restricción de igualdad.
+variables sujetas a una o varias restricciones de igualdad.
 
-Procedimiento:
-1. Interpretar f(x1, x2, ...) y la restricción g(x1, x2, ...) = 0.
-2. Construir el Lagrangiano L = f - λ·g.
+Procedimiento (con m restricciones g_1, ..., g_m):
+1. Interpretar f(x1, x2, ...) y cada restricción g_i(x1, x2, ...) = 0.
+2. Construir el Lagrangiano L = f - Σ λ_i·g_i (un multiplicador por cada
+   restricción).
 3. Plantear ∇L = 0 (las derivadas respecto a cada xi, más la derivada
-   respecto a λ, que reproduce la propia restricción g = 0) y resolver el
-   sistema para hallar los puntos críticos (x*, λ*).
-4. Construir la Hessiana orlada (bordeada por ∇g) y clasificar cada punto
-   proyectando la Hessiana de L sobre el espacio tangente a la restricción
-   (los vectores v tales que ∇g · v = 0) y mirando el signo de sus valores
+   respecto a cada λ_i, que reproduce la propia restricción g_i = 0) y
+   resolver el sistema para hallar los puntos críticos (x*, λ*).
+4. Construir la Hessiana orlada (bordeada por los gradientes de todas las
+   restricciones) y clasificar cada punto proyectando la Hessiana de L
+   sobre el espacio tangente común a todas las restricciones (los vectores
+   v tales que ∇g_i · v = 0 para todo i) y mirando el signo de sus valores
    propios: es el mismo criterio que los menores de la Hessiana orlada,
-   pero sin depender de una convención de signos distinta para cada n.
+   pero sin depender de una convención de signos distinta para cada n y m.
 """
 
 from dataclasses import dataclass, field
@@ -41,8 +43,6 @@ class PuntoCriticoLagrange:
     """Información completa y formateada de un punto crítico."""
     indice: int
     punto: dict                        # {variable: valor}
-    lambda_valor: object
-    lambda_img: str                    # "λ = valor"
     coordenadas_str: str
     coordenadas_img: str
     valor_funcion: object
@@ -54,6 +54,10 @@ class PuntoCriticoLagrange:
     clasificacion: str                 # "Mínimo local", "Máximo local", "Punto silla", "Inconcluso"
     definitud: str                     # "Definido positivo" / "Definido negativo" / "Indefinido" / "Semidefinido"
     detalle_clasificacion: str         # Justificación del criterio
+    lambda_valor: object = None         # primer multiplicador (compatibilidad, 1 restricción)
+    lambda_img: str = ""               # "λ = valor" (del primer/único multiplicador)
+    lambdas_valores: list = field(default_factory=list)    # [valor_1, ..., valor_m]
+    lambdas_imgs: list = field(default_factory=list)       # ["λ_1 = valor_1", ...]
 
 
 @dataclass
@@ -65,10 +69,10 @@ class ResultadoLagrange:
     funcion: object
     funcion_str: str
     funcion_img: str
-    restriccion: object                 # g(x) tal que la restricción es g(x) = 0
-    restriccion_str: str
-    restriccion_img: str                # "g(x, y) = 0"
-    lagrangiano_img: str                # "L(x, y, λ) = f - λ·g"
+    restricciones: list                 # [g_1(x), ..., g_m(x)] tales que g_i(x) = 0
+    restricciones_str: list             # ["g_1(x) = 0", ...]
+    restricciones_imgs: list            # imágenes renderizadas, una por restricción
+    lagrangiano_img: str                # "L(x, y, λ) = f - Σ λ_i·g_i"
     gradiente_lagrangiano_imgs: list = field(default_factory=list)
     sistema_imgs: list = field(default_factory=list)
     hessiana_orlada_img: str = ""
@@ -83,6 +87,11 @@ class ResultadoLagrange:
         """Alias para compatibilidad con vistas al estilo gradiente."""
         return self.puntos
 
+    @property
+    def restriccion_str(self):
+        """Compatibilidad: descripción conjunta de todas las restricciones."""
+        return " ; ".join(self.restricciones_str)
+
 
 def _signo_latex(valor):
     """'> 0', '< 0' o '= 0' según el signo de un valor sympy."""
@@ -92,37 +101,45 @@ def _signo_latex(valor):
     return "> 0" if v > 0 else "< 0"
 
 
-def _clasificar_por_hessiana_restringida(grad_g_punto, hessiana_L_punto, n):
+def _clasificar_por_hessiana_restringida(grads_g_punto, hessiana_L_punto, n):
     """Clasifica un punto crítico proyectando la Hessiana de L sobre el
-    espacio tangente a la restricción (los vectores v con ∇g · v = 0).
+    espacio tangente común a todas las restricciones (los vectores v con
+    ∇g_i · v = 0 para cada restricción i).
 
     Esto es matemáticamente equivalente al criterio clásico de los signos
     de los menores de la Hessiana orlada, pero evita tener que recordar una
-    convención de signos distinta para cada número de variables: alcanza
-    con mirar si la matriz proyectada (de tamaño (n-1)x(n-1)) es definida
-    positiva, definida negativa o indefinida.
+    convención de signos distinta para cada número de variables y
+    restricciones: alcanza con mirar si la matriz proyectada (de tamaño
+    (n-m)x(n-m), con m restricciones) es definida positiva, definida
+    negativa o indefinida.
+
+    `grads_g_punto` es una lista de gradientes (uno por restricción), cada
+    uno con n componentes, evaluados en el punto.
 
     Devuelve (tipo, clasificacion, valores_propios, detalle_texto).
     """
-    if n < 2:
+    m = len(grads_g_punto)
+    if n - m < 1:
         return (
             "inconcluso", "Inconcluso", [],
-            "Con una sola variable y una restricción, el punto queda totalmente "
-            "determinado por la restricción: no hay direcciones libres que analizar."
+            "El número de restricciones es igual o mayor al de variables: el punto "
+            "queda totalmente determinado por las restricciones y no hay direcciones "
+            "libres que analizar."
         )
 
-    fila_grad_g = sp.Matrix([list(grad_g_punto)])  # 1 x n
-    base_tangente = fila_grad_g.nullspace()         # (n-1) vectores columna, n x 1 cada uno
+    jacobiano_g = sp.Matrix([list(g) for g in grads_g_punto])  # m x n
+    base_tangente = jacobiano_g.nullspace()                     # (n-m) vectores columna, n x 1 cada uno
 
-    if not base_tangente:
+    if not base_tangente or len(base_tangente) != n - m:
         return (
             "inconcluso", "Inconcluso", [],
-            "El gradiente de la restricción se anula en este punto: la restricción "
-            "no es regular ahí y el criterio no se puede aplicar."
+            "Los gradientes de las restricciones no son linealmente independientes en "
+            "este punto: las restricciones no son regulares ahí y el criterio no se "
+            "puede aplicar."
         )
 
-    base = sp.Matrix.hstack(*base_tangente)         # n x (n-1)
-    proyectada = sp.simplify(base.T * hessiana_L_punto * base)  # (n-1) x (n-1), simétrica
+    base = sp.Matrix.hstack(*base_tangente)         # n x (n-m)
+    proyectada = sp.simplify(base.T * hessiana_L_punto * base)  # (n-m) x (n-m), simétrica
 
     eps = 1e-7
     lista_valores = []
@@ -166,39 +183,65 @@ def _clasificar_por_hessiana_restringida(grad_g_punto, hessiana_L_punto, n):
     )
 
 
-def resolver_lagrange(funcion_txt, restriccion_txt, max_soluciones=50):
+def resolver_lagrange(funcion_txt, restricciones_txt, max_soluciones=50):
     """
-    Optimiza f sujeta a la restricción de igualdad g(x) = 0 con el método
-    de los multiplicadores de Lagrange.
+    Optimiza f sujeta a una o varias restricciones de igualdad g_i(x) = 0
+    con el método de los multiplicadores de Lagrange.
+
+    `restricciones_txt` puede ser un solo texto ("x + y = 10") o una lista
+    de textos, uno por restricción (ej. ["x + y = 10", "x - z = 0"]).
 
     Devuelve un ResultadoLagrange con todas las fórmulas renderizadas.
     """
-    nombre, variables, funcion = interpretar_funcion_multivariable(funcion_txt)
+    if isinstance(restricciones_txt, str):
+        restricciones_txt = [restricciones_txt]
+    restricciones_txt = [r for r in restricciones_txt if r and r.strip()]
+    if not restricciones_txt:
+        raise ValueError("Ingresa al menos una restricción.")
 
-    if len(variables) < 2:
+    nombre, variables, funcion = interpretar_funcion_multivariable(funcion_txt)
+    n = len(variables)
+    m = len(restricciones_txt)
+
+    if n < 2:
         raise ValueError(
             "El método de Lagrange necesita al menos 2 variables (si no, la "
             "restricción ya determina el valor de la única variable)."
         )
+    if m >= n:
+        raise ValueError(
+            f"Hay {m} restricción(es) para solo {n} variable(s): deben ser menos "
+            "restricciones que variables, si no, no quedan direcciones libres que optimizar."
+        )
 
-    g = interpretar_restriccion(restriccion_txt, variables)
+    restricciones = [interpretar_restriccion(txt, variables) for txt in restricciones_txt]
 
     nombre_tex = _tex(nombre)
     vars_tex = ", ".join(sp.latex(v) for v in variables)
     vars_str = ", ".join(str(v) for v in variables)
-    lambda_tex = sp.latex(_LAMBDA)
 
-    # 1. Imágenes de la función y la restricción
+    # Un multiplicador por restricción: λ si hay una sola, λ_1, λ_2, ... si hay varias.
+    if m == 1:
+        lambdas = [_LAMBDA]
+    else:
+        lambdas = [sp.Symbol(f"lambda_{i+1}") for i in range(m)]
+    lambdas_tex = [sp.latex(lam) for lam in lambdas]
+
+    # 1. Imágenes de la función y cada restricción
     funcion_img = renderizar_formula(f"{nombre_tex}({vars_tex}) = {sp.latex(funcion)}")
-    restriccion_img = renderizar_formula(f"{sp.latex(g)} = 0")
+    restricciones_imgs = [renderizar_formula(f"{sp.latex(g)} = 0") for g in restricciones]
+    restricciones_str = [f"{g} = 0" for g in restricciones]
 
-    # 2. Lagrangiano L = f - λ·g
-    lagrangiano = funcion - _LAMBDA * g
+    # 2. Lagrangiano L = f - Σ λ_i·g_i
+    lagrangiano = funcion - sum(lam * g for lam, g in zip(lambdas, restricciones))
+    terminos_resta = " - ".join(
+        rf"{lt}\left({sp.latex(g)}\right)" for lt, g in zip(lambdas_tex, restricciones)
+    )
     lagrangiano_img = renderizar_formula(
-        rf"L({vars_tex}, {lambda_tex}) = {sp.latex(funcion)} - {lambda_tex}\left({sp.latex(g)}\right)"
+        rf"L({vars_tex}, {', '.join(lambdas_tex)}) = {sp.latex(funcion)} - {terminos_resta}"
     )
 
-    # 3. Gradiente de L: una ecuación por variable, más ∂L/∂λ = -g
+    # 3. Gradiente de L: una ecuación por variable, más ∂L/∂λ_i = -g_i por cada restricción
     gradiente_L = [sp.diff(lagrangiano, v) for v in variables]
     gradiente_lagrangiano_imgs = []
     sistema_imgs = []
@@ -210,37 +253,39 @@ def resolver_lagrange(funcion_txt, restriccion_txt, max_soluciones=50):
         sistema_imgs.append(renderizar_formula(
             rf"\frac{{\partial L}}{{\partial {sp.latex(var)}}} = {sp.latex(comp_simplificado)} = 0"
         ))
-    sistema_imgs.append(renderizar_formula(
-        rf"\frac{{\partial L}}{{\partial {lambda_tex}}} = -\left({sp.latex(g)}\right) = 0 "
-        rf"\;\Longrightarrow\; {sp.latex(g)} = 0"
-    ))
+    for lt, g in zip(lambdas_tex, restricciones):
+        sistema_imgs.append(renderizar_formula(
+            rf"\frac{{\partial L}}{{\partial {lt}}} = -\left({sp.latex(g)}\right) = 0 "
+            rf"\;\Longrightarrow\; {sp.latex(g)} = 0"
+        ))
 
-    # 4. Hessiana orlada: bordeada por ∇g, con la Hessiana de L adentro.
-    grad_g = [sp.diff(g, v) for v in variables]
+    # 4. Hessiana orlada: bordeada por los gradientes de todas las restricciones
+    # (m filas/columnas de borde), con la Hessiana de L adentro.
+    grads_g = [[sp.diff(g, v) for v in variables] for g in restricciones]
     hessiana_L = sp.hessian(lagrangiano, variables)
-    grad_g_col = sp.Matrix(grad_g)
-    fila_superior = sp.Matrix([[sp.Integer(0)]]).row_join(grad_g_col.T)
-    filas_inferiores = grad_g_col.row_join(hessiana_L)
+    jacobiano_g = sp.Matrix(grads_g)                      # m x n
+    bloque_cero = sp.zeros(m, m)
+    fila_superior = bloque_cero.row_join(jacobiano_g)
+    filas_inferiores = jacobiano_g.T.row_join(hessiana_L)
     hessiana_orlada = fila_superior.col_join(filas_inferiores)
     hessiana_orlada_img = renderizar_matriz(hessiana_orlada, prefijo=r"\bar{H} = ")
 
     # 5. Resolver el sistema ∇L = 0: las derivadas respecto a cada variable
-    # más ∂L/∂λ = -g, que es la propia restricción — sin esta última
-    # ecuación el sistema queda subdeterminado (λ no se puede despejar).
-    ecuaciones = list(gradiente_L) + [g]
-    incognitas = list(variables) + [_LAMBDA]
+    # más ∂L/∂λ_i = -g_i, que son las propias restricciones — sin estas
+    # ecuaciones el sistema queda subdeterminado (los λ_i no se pueden despejar).
+    ecuaciones = list(gradiente_L) + list(restricciones)
+    incognitas = list(variables) + lambdas
     try:
         soluciones = sp.solve(ecuaciones, incognitas, dict=True)
     except Exception as exc:
         raise ValueError(
             "No se pudo resolver simbólicamente el sistema ∇L = 0. "
-            "Revisa la función y la restricción, o prueba con expresiones polinómicas."
+            "Revisa la función y las restricciones, o prueba con expresiones polinómicas."
         ) from exc
 
     # 6. Clasificar cada punto crítico real
     puntos = []
     idx = 1
-    n = len(variables)
 
     for solucion in soluciones[:max_soluciones]:
         if not all(v in solucion for v in incognitas):
@@ -268,16 +313,18 @@ def resolver_lagrange(funcion_txt, restriccion_txt, max_soluciones=50):
             continue
 
         coords_variables = {v: punto_coords[v] for v in variables}
-        lambda_valor = punto_coords[_LAMBDA]
+        lambdas_valores = [punto_coords[lam] for lam in lambdas]
 
         # Hessiana orlada y de L evaluadas en el punto
         hessiana_orlada_punto = hessiana_orlada.subs(punto_coords)
         hessiana_orlada_punto_img = renderizar_matriz(hessiana_orlada_punto, prefijo=rf"\bar{{H}}(P_{{{idx}}}) = ")
         hessiana_L_punto = hessiana_L.subs(punto_coords)
-        grad_g_punto = [sp.simplify(c.subs(coords_variables)) for c in grad_g]
+        grads_g_punto = [
+            [sp.simplify(c.subs(coords_variables)) for c in grad_g] for grad_g in grads_g
+        ]
 
         tipo, clasificacion, valores_propios, detalle = _clasificar_por_hessiana_restringida(
-            grad_g_punto, hessiana_L_punto, n,
+            grads_g_punto, hessiana_L_punto, n,
         )
 
         # Evaluar función f(P)
@@ -293,7 +340,9 @@ def resolver_lagrange(funcion_txt, restriccion_txt, max_soluciones=50):
         valor_f_img = renderizar_formula(
             rf"{nombre_tex}\left({valores_coords_latex}\right) = {sp.latex(valor_f)}"
         )
-        lambda_img = renderizar_formula(rf"{lambda_tex} = {sp.latex(lambda_valor)}")
+        lambdas_imgs = [
+            renderizar_formula(rf"{lt} = {sp.latex(lv)}") for lt, lv in zip(lambdas_tex, lambdas_valores)
+        ]
 
         if valores_propios:
             autov_str = ", ".join(f"λ_{i+1} ≈ {val:.4g}" for i, val in enumerate(valores_propios))
@@ -303,8 +352,10 @@ def resolver_lagrange(funcion_txt, restriccion_txt, max_soluciones=50):
         puntos.append(PuntoCriticoLagrange(
             indice=idx,
             punto=coords_variables,
-            lambda_valor=lambda_valor,
-            lambda_img=lambda_img,
+            lambda_valor=lambdas_valores[0],
+            lambda_img=lambdas_imgs[0],
+            lambdas_valores=lambdas_valores,
+            lambdas_imgs=lambdas_imgs,
             coordenadas_str=coords_str,
             coordenadas_img=coords_img,
             valor_funcion=valor_f,
@@ -321,8 +372,8 @@ def resolver_lagrange(funcion_txt, restriccion_txt, max_soluciones=50):
 
     if not soluciones:
         mensaje = (
-            "No se encontraron soluciones al sistema ∇L = 0. La función y la "
-            "restricción no tienen puntos críticos reales aislados."
+            "No se encontraron soluciones al sistema ∇L = 0. La función y la(s) "
+            "restricción(es) no tienen puntos críticos reales aislados."
         )
     elif not puntos:
         mensaje = (
@@ -349,7 +400,7 @@ def resolver_lagrange(funcion_txt, restriccion_txt, max_soluciones=50):
             return graficar_superficie(funcion, variables[0], variables[1], puntos_grafica, azimut, elevacion)
 
         def redibujar_curvas():
-            return graficar_curvas_nivel_restriccion(funcion, g, variables[0], variables[1], puntos_grafica)
+            return graficar_curvas_nivel_restriccion(funcion, restricciones, variables[0], variables[1], puntos_grafica)
 
     return ResultadoLagrange(
         nombre=nombre,
@@ -358,9 +409,9 @@ def resolver_lagrange(funcion_txt, restriccion_txt, max_soluciones=50):
         funcion=funcion,
         funcion_str=f"{nombre}({vars_str}) = {funcion}",
         funcion_img=funcion_img,
-        restriccion=g,
-        restriccion_str=f"{g} = 0",
-        restriccion_img=restriccion_img,
+        restricciones=restricciones,
+        restricciones_str=restricciones_str,
+        restricciones_imgs=restricciones_imgs,
         lagrangiano_img=lagrangiano_img,
         gradiente_lagrangiano_imgs=gradiente_lagrangiano_imgs,
         sistema_imgs=sistema_imgs,

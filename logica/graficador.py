@@ -510,22 +510,28 @@ def graficar_curvas_nivel(expr, var_x, var_y, puntos):
     return _a_base64(fig)
 
 
-def graficar_curvas_nivel_restriccion(expr, restriccion, var_x, var_y, puntos):
-    """Igual que `graficar_curvas_nivel`, pero además dibuja la curva de la
-    restricción g(x, y) = 0 (línea punteada) — así se ve la tangencia entre
-    una curva de nivel de f y la restricción en cada punto óptimo, que es
-    la idea geométrica detrás de los multiplicadores de Lagrange.
+_COLORES_RESTRICCIONES = ["#F59E0B", "#A855F7", "#EC4899", "#06B6D4", "#84CC16"]
 
+
+def graficar_curvas_nivel_restriccion(expr, restricciones, var_x, var_y, puntos):
+    """Igual que `graficar_curvas_nivel`, pero además dibuja la curva de cada
+    restricción g_i(x, y) = 0 (una línea de color por restricción) — así se
+    ve la tangencia entre una curva de nivel de f y la(s) restricción(es) en
+    cada punto óptimo, que es la idea geométrica detrás de los
+    multiplicadores de Lagrange.
+
+    `restricciones` puede ser una sola expresión sympy (una restricción) o
+    una lista de expresiones (varias restricciones simultáneas).
     puntos: lista de (x, y, z, tipo), igual que en `graficar_curvas_nivel`.
     """
+    if not isinstance(restricciones, (list, tuple)):
+        restricciones = [restricciones]
+
     cx, cy, radio = ventana_2v([(p[0], p[1]) for p in puntos])
     malla = np.linspace(-radio, radio, 160)
     X, Y = np.meshgrid(cx + malla, cy + malla)
     f_lamb = sp.lambdify((var_x, var_y), expr, modules=["numpy"])
     Z, z_lo, z_hi = _recortar_z(_evaluar_malla(f_lamb, X, Y), [p[2] for p in puntos])
-
-    g_lamb = sp.lambdify((var_x, var_y), restriccion, modules=["numpy"])
-    G = _evaluar_malla(g_lamb, X, Y)
 
     with matplotlib.rc_context(_estilo()):
         fig = Figure(figsize=(ANCHO_FIGURA_2V, ALTO_FIGURA_2V), dpi=140)
@@ -539,9 +545,15 @@ def graficar_curvas_nivel_restriccion(expr, restriccion, var_x, var_y, puntos):
         ax.contour(X, Y, Z, levels=niveles, colors=_paleta["fondo"], linewidths=0.6,
                    linestyles="solid", alpha=0.6)
 
-        if np.isfinite(G).any():
-            ax.contour(X, Y, G, levels=[0], colors=_paleta["derivada"], linewidths=2.2, zorder=4)
-        linea_restriccion = Line2D([], [], color=_paleta["derivada"], linewidth=2.2, label="g(x, y) = 0")
+        lineas_restricciones = []
+        for i, g in enumerate(restricciones):
+            color = _COLORES_RESTRICCIONES[i % len(_COLORES_RESTRICCIONES)]
+            g_lamb = sp.lambdify((var_x, var_y), g, modules=["numpy"])
+            G = _evaluar_malla(g_lamb, X, Y)
+            if np.isfinite(G).any():
+                ax.contour(X, Y, G, levels=[0], colors=color, linewidths=2.2, zorder=4)
+            etiqueta = f"g_{i+1}(x, y) = 0" if len(restricciones) > 1 else "g(x, y) = 0"
+            lineas_restricciones.append(Line2D([], [], color=color, linewidth=2.2, label=etiqueta))
 
         for indice, (px, py, pz, tipo) in enumerate(puntos, start=1):
             color = _paleta.get(tipo, _paleta["inconcluso"])
@@ -561,7 +573,7 @@ def graficar_curvas_nivel_restriccion(expr, restriccion, var_x, var_y, puntos):
         barra.set_label(f"f({var_x}, {var_y})", fontsize=9)
 
         tipos_presentes = [p[3] for p in puntos]
-        manejadores = [linea_restriccion]
+        manejadores = list(lineas_restricciones)
         for t in dict.fromkeys(tipos_presentes):
             manejadores.append(Line2D([], [], marker="o", linestyle="", markersize=7,
                                        markerfacecolor=_paleta.get(t, _paleta["inconcluso"]),

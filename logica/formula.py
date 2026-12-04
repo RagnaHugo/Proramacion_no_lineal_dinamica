@@ -9,6 +9,7 @@ como imagen PNG con fondo transparente — no para graficar.
 
 import base64
 import io
+import re
 
 import matplotlib
 matplotlib.use("Agg")
@@ -19,6 +20,16 @@ import sympy as sp
 
 
 _cache = {}
+
+_RE_COMANDO_LATEX = re.compile(r"\\[a-zA-Z]+")
+
+
+def _largo_visual(latex):
+    """Longitud aproximada de lo que realmente se ve al renderizar un LaTeX
+    (para estimar anchos): los comandos ("\\mathbf", "\\bar", "\\left", ...)
+    no ocupan espacio propio, solo las letras/dígitos que decoran."""
+    sin_comandos = _RE_COMANDO_LATEX.sub("", latex)
+    return len(sin_comandos.replace("{", "").replace("}", "").replace("\\", ""))
 
 
 def renderizar_formula(latex, color="#0F172A", fontsize=20):
@@ -77,12 +88,18 @@ def renderizar_matriz(matriz, prefijo="H = ", color="#0F172A", fontsize=15):
         # (Hessianas simbólicas, más variables, etc.) un ancho fijo hacía que
         # el texto se saliera de su celda y se superpusiera con la vecina.
         anchos_cols = [
-            max(1.0, 0.45 + max(len(elementos[i][j]) for i in range(filas)) * 0.16)
+            max(1.0, 0.45 + max(_largo_visual(elementos[i][j]) for i in range(filas)) * 0.19)
             for j in range(cols)
         ]
-        ancho_prefijo = 0.9 if prefijo else 0.25
+        # El ancho del prefijo ("H = ", "H_f(X_1^*) = ", ...) también se mide
+        # según su longitud visible (no la cantidad de caracteres de LaTeX
+        # crudo, que cuenta de más los comandos como \mathbf o \bar): con
+        # prefijos largos, un ancho fijo empujaba el corchete derecho fuera
+        # del lienzo y el "=" quedaba pegado al corchete izquierdo.
+        ancho_prefijo = max(0.55, 0.25 + _largo_visual(prefijo) * 0.17) if prefijo else 0.25
         margen = 0.35
-        ancho = ancho_prefijo + sum(anchos_cols) + margen * 2
+        margen_der = 0.18  # espacio reservado para que entre el corchete derecho sin recortarse
+        ancho = ancho_prefijo + sum(anchos_cols) + margen * 2 + margen_der
         alto = max(0.9, filas * 0.62)
 
         fig, ax = plt.subplots(figsize=(ancho, alto), dpi=200)
@@ -103,7 +120,7 @@ def renderizar_matriz(matriz, prefijo="H = ", color="#0F172A", fontsize=15):
         for j in range(cols):
             col_centros.append(cursor + anchos_cols[j] / 2)
             cursor += anchos_cols[j]
-        x_der = cursor + margen * 0.4
+        x_der = cursor + margen_der
 
         row_ys = (
             [alto - 0.4 - i * ((alto - 0.8) / max(1, filas - 1)) for i in range(filas)]

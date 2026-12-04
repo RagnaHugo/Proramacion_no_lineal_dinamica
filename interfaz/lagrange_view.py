@@ -197,7 +197,7 @@ def build_lagrange_view(page: ft.Page, precarga=None):
                             color=tema.TEXTO,
                         ),
                         ft.Text(
-                            'Ingresa una función y una restricción de igualdad (ej. f(x,y) = x*y, '
+                            'Ingresa una función y una o más restricciones de igualdad (ej. f(x,y) = x*y, '
                             'x + y = 10) o elige un ejemplo rápido y presiona "Resolver".',
                             size=13,
                             color=tema.TEXTO_SUAVE,
@@ -329,28 +329,48 @@ def build_lagrange_view(page: ft.Page, precarga=None):
             ),
         )
 
-        bloque_hessiana = _bloque_numerado(
-            2, "Hessiana orlada",
-            ft.Row(
+        bloque_hessiana_f = _bloque_numerado(
+            2, "Hessiana de f y sus menores △ₖ",
+            ft.Column(
                 controls=[
-                    imagen_formula(punto.hessiana_orlada_img, height=70),
+                    imagen_formula(punto.hessiana_f_img, height=60),
                     ft.Row(
-                        controls=[
-                            icono(iconos.FLECHA_DERECHA, size=13, color=color_t),
-                            ft.Text(punto.definitud, size=12.5, weight=ft.FontWeight.BOLD, color=color_t),
-                        ],
-                        spacing=4,
-                        tight=True,
+                        controls=[imagen_formula(img, height=26) for img in punto.menores_f_imgs],
+                        spacing=16, wrap=True,
                     ),
                 ],
-                spacing=20,
-                wrap=True,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                spacing=8,
+            ),
+        )
+
+        bloque_hessiana = _bloque_numerado(
+            3, "Hessiana orlada",
+            ft.Column(
+                controls=[
+                    ft.Row(
+                        controls=[
+                            imagen_formula(punto.hessiana_orlada_img, height=70),
+                            ft.Row(
+                                controls=[
+                                    icono(iconos.FLECHA_DERECHA, size=13, color=color_t),
+                                    ft.Text(punto.definitud, size=12.5, weight=ft.FontWeight.BOLD, color=color_t),
+                                ],
+                                spacing=4,
+                                tight=True,
+                            ),
+                        ],
+                        spacing=20,
+                        wrap=True,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    ft.Text(f"Menores usados: {punto.menores_orlada_str}", size=11.5, color=tema.TEXTO_SUAVE),
+                ],
+                spacing=6,
             ),
         )
 
         bloque_clasificacion = _bloque_numerado(
-            3, "Clasificación del punto",
+            4, "Clasificación del punto",
             ft.Container(
                 bgcolor=_color_de_tipo(punto.tipo)[1],
                 border=ft.Border.all(1, color_t),
@@ -374,7 +394,7 @@ def build_lagrange_view(page: ft.Page, precarga=None):
         )
 
         bloque_valor = _bloque_numerado(
-            4, "Valor de la función en el punto",
+            5, "Valor de la función en el punto",
             ft.Row(
                 controls=[
                     imagen_formula(punto.valor_funcion_img, height=30),
@@ -398,7 +418,7 @@ def build_lagrange_view(page: ft.Page, precarga=None):
         )
 
         return ft.Column(
-            controls=[bloque_lagrangiano, bloque_hessiana, bloque_clasificacion, bloque_valor],
+            controls=[bloque_lagrangiano, bloque_hessiana_f, bloque_hessiana, bloque_clasificacion, bloque_valor],
             spacing=16,
         )
 
@@ -442,16 +462,30 @@ def build_lagrange_view(page: ft.Page, precarga=None):
         if not resultado.puntos:
             return None
         p = resultado.puntos[0]
-        texto = (
-            f"El punto {p.coordenadas_str} es un {p.tipo} de {resultado.funcion_str} "
-            f"sujeta a la restricción {resultado.restriccion_str}."
+        plural = len(resultado.restricciones) > 1
+        intro = (
+            f"El punto {p.coordenadas_str} es un {p.tipo} de f, sujeta a "
+            f"{'las restricciones' if plural else 'la restricción'}:"
         )
+        # Todo lo matemático (f, restricciones, valor) se renderiza en LaTeX;
+        # nunca se interpola la expresión sympy como texto plano (eso saldría
+        # como código Python, p. ej. "2*x**2 + x*y").
         return tarjeta_resultado(
             "CONCLUSIÓN",
             ft.Row(
                 controls=[
                     icono(iconos.IDEA, size=20, color=tema.ACENTO),
-                    ft.Text(texto, size=13, color=tema.TEXTO, expand=True),
+                    ft.Column(
+                        controls=[
+                            ft.Text(intro, size=13, color=tema.TEXTO),
+                            ft.Row(
+                                controls=[imagen_formula(img, height=24) for img in resultado.restricciones_imgs],
+                                spacing=12, wrap=True,
+                            ),
+                            imagen_formula(p.valor_funcion_img, height=28),
+                        ],
+                        spacing=6, expand=True,
+                    ),
                 ],
                 spacing=10,
             ),
@@ -467,7 +501,7 @@ def build_lagrange_view(page: ft.Page, precarga=None):
             for punto in resultado.puntos:
                 _, fondo_t = _color_de_tipo(punto.tipo)
                 controles.append(tarjeta_resultado(
-                    "ANÁLISIS DEL PUNTO CRÍTICO" if not varios else f"ANÁLISIS DE P_{punto.indice}",
+                    "ANÁLISIS DEL PUNTO CRÍTICO" if not varios else f"ANÁLISIS DE X*_{punto.indice}",
                     _analisis_punto_compacto(resultado, punto),
                     col=COL_COMPLETA,
                     bgcolor=fondo_t if varios else None,
@@ -496,7 +530,7 @@ def build_lagrange_view(page: ft.Page, precarga=None):
         for p in resultado.puntos:
             color_t, fondo_t = _color_de_tipo(p.tipo)
             tarjetas_puntos.append(tarjeta_resultado(
-                f"PUNTO CRÍTICO P_{p.indice} ({p.clasificacion.upper()})",
+                f"PUNTO CRÍTICO X*_{p.indice} ({p.clasificacion.upper()})",
                 ft.Column(
                     controls=[
                         ft.Row(
@@ -518,9 +552,12 @@ def build_lagrange_view(page: ft.Page, precarga=None):
                             size=11, color=tema.TEXTO_SUAVE, weight=ft.FontWeight.BOLD,
                         ),
                         ft.Row(controls=[imagen_formula(img, height=26) for img in p.lambdas_imgs], spacing=10, wrap=True),
+                        ft.Text("Hessiana de f:", size=11, color=tema.TEXTO_SUAVE, weight=ft.FontWeight.BOLD),
+                        imagen_formula(p.hessiana_f_img, height=50),
+                        ft.Row(controls=[imagen_formula(img, height=24) for img in p.menores_f_imgs], spacing=10, wrap=True),
                         ft.Text("Hessiana orlada evaluada:", size=11, color=tema.TEXTO_SUAVE, weight=ft.FontWeight.BOLD),
                         imagen_formula(p.hessiana_orlada_img, height=60),
-                        ft.Text(f"Valores propios (espacio tangente): {p.valores_propios_str}", size=11, color=tema.TEXTO_SUAVE),
+                        ft.Text(f"Menores de la orlada: {p.menores_orlada_str}", size=11, color=tema.TEXTO_SUAVE),
                         ft.Container(height=4),
                         insignia(p.clasificacion.upper(), color_t),
                     ],
@@ -582,14 +619,15 @@ def build_lagrange_view(page: ft.Page, precarga=None):
             lineas.append(imagen_formula(img, height=28))
 
         if resultado.puntos:
-            lineas.append(ft.Text(
-                f"Al resolver el sistema se hallaron {len(resultado.puntos)} punto(s) crítico(s) real(es):",
-                size=13, color=tema.TEXTO, weight=ft.FontWeight.BOLD,
-            ))
+            texto_hallazgo = (
+                "Al resolver el sistema se halló 1 punto crítico real:" if len(resultado.puntos) == 1
+                else f"Al resolver el sistema se hallaron {len(resultado.puntos)} puntos críticos reales:"
+            )
+            lineas.append(ft.Text(texto_hallazgo, size=13, color=tema.TEXTO, weight=ft.FontWeight.BOLD))
             for p in resultado.puntos:
                 lineas.append(ft.Row(
                     controls=[
-                        ft.Text(f"• P_{p.indice}:", size=13, weight=ft.FontWeight.BOLD, color=tema.ACENTO),
+                        ft.Text(f"• X*_{p.indice}:", size=13, weight=ft.FontWeight.BOLD, color=tema.ACENTO),
                         imagen_formula(p.coordenadas_img, height=26),
                         *[imagen_formula(img, height=26) for img in p.lambdas_imgs],
                         ft.Text("→", size=13, color=tema.TEXTO_SUAVE),
@@ -601,31 +639,50 @@ def build_lagrange_view(page: ft.Page, precarga=None):
             lineas.append(ft.Text(resultado.mensaje, size=13, color=tema.AMBAR))
         lineas.append(ft.Container(height=8))
 
-        lineas.append(ft.Text("Paso 4. Construir la Hessiana orlada", size=14.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO))
+        lineas.append(ft.Text("Paso 4. Hessiana de f y teorema de convexidad", size=14.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO))
         lineas.append(ft.Text(
-            ("Se bordea la Hessiana de L (respecto a las variables) con los gradientes de todas las "
-             "restricciones, en las primeras filas y columnas:")
+            "Antes de usar la Hessiana orlada se intenta primero el teorema de convexidad "
+            "(da resultados globales, no solo locales): se calcula la Hessiana de f (no de L) "
+            "y se miran los signos de sus menores principales △ₖ.",
+            size=12.5, color=tema.TEXTO_SUAVE,
+        ))
+        lineas.append(imagen_formula(resultado.hessiana_f_img, height=60))
+        if resultado.restricciones_lineales and resultado.convexidad_f in ("convexa", "concava"):
+            texto_teorema = (
+                "Las restricciones son lineales y f es "
+                f"{'convexa' if resultado.convexidad_f == 'convexa' else 'cóncava'} en todo su dominio "
+                "(Hessiana constante, menores con signo uniforme): el teorema aplica, así que todo "
+                f"punto crítico será un {'mínimo' if resultado.convexidad_f == 'convexa' else 'máximo'} global."
+            )
+        else:
+            motivo = (
+                "alguna restricción no es lineal" if not resultado.restricciones_lineales
+                else "f no es convexa ni cóncava en todo su dominio (o su Hessiana no es constante)"
+            )
+            texto_teorema = f"El teorema de convexidad no aplica aquí porque {motivo}: se pasa a la Hessiana orlada (local)."
+        lineas.append(ft.Text(texto_teorema, size=12.5, color=tema.TEXTO, weight=ft.FontWeight.W_500))
+        lineas.append(ft.Container(height=8))
+
+        lineas.append(ft.Text("Paso 5. Construir la Hessiana orlada", size=14.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO))
+        lineas.append(ft.Text(
+            ("Se usa cuando el teorema de convexidad no aplica. Se bordea la Hessiana de L (respecto a "
+             "las variables) con los gradientes de todas las restricciones, en las primeras filas y columnas:")
             if plural_restricciones else
-            ("Se bordea la Hessiana de L (respecto a las variables) con el gradiente de la restricción, "
-             "en la primera fila y columna:"),
+            ("Se usa cuando el teorema de convexidad no aplica. Se bordea la Hessiana de L (respecto a "
+             "las variables) con el gradiente de la restricción, en la primera fila y columna:"),
             size=12.5, color=tema.TEXTO_SUAVE,
         ))
         lineas.append(imagen_formula(resultado.hessiana_orlada_img, height=70))
         lineas.append(ft.Container(height=8))
 
         lineas.append(ft.Text(
-            "Paso 5. Evaluar en cada punto crítico y clasificar", size=14.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO,
+            "Paso 6. Evaluar en cada punto crítico y clasificar", size=14.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO,
         ))
         lineas.append(ft.Text(
-            ("Se proyecta la Hessiana de L sobre el espacio tangente común a todas las restricciones "
-             "(las direcciones que no violan ∇gᵢ · v = 0 para ninguna i) y se mira el signo de sus "
-             "valores propios — equivalente al criterio clásico de los menores de la Hessiana orlada: "
-             "definida positiva → mínimo; definida negativa → máximo; indefinida → punto silla.")
-            if plural_restricciones else
-            ("Se proyecta la Hessiana de L sobre el espacio tangente a la restricción (las direcciones "
-             "que no violan ∇g · v = 0) y se mira el signo de sus valores propios — equivalente al "
-             "criterio clásico de los menores de la Hessiana orlada: definida positiva → mínimo; "
-             "definida negativa → máximo; indefinida → punto silla."),
+            "Se miran los signos de los últimos n − m menores principales de la Hessiana orlada "
+            "(los de orden 2m+1, 2m+2, ..., m+n): si todos tienen el signo de (−1)ᵐ, es un mínimo local; "
+            "si alternan empezando por el signo de (−1)ᵐ⁺¹, es un máximo local; si no siguen ninguno de "
+            "los dos patrones, es un punto de silla.",
             size=12.5, color=tema.TEXTO_SUAVE,
         ))
 
@@ -639,13 +696,13 @@ def build_lagrange_view(page: ft.Page, precarga=None):
                         controls=[
                             ft.Row(
                                 controls=[
-                                    ft.Text(f"Evaluación en P_{p.indice} {p.coordenadas_str}:", size=13.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
+                                    ft.Text(f"Evaluación en X*_{p.indice} {p.coordenadas_str}:", size=13.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
                                     insignia(p.clasificacion.upper(), color_t),
                                 ],
                                 spacing=10,
                             ),
                             ft.Text(p.detalle_clasificacion, size=12.5, color=tema.TEXTO_SUAVE),
-                            ft.Text(f"Valores propios: {p.valores_propios_str}", size=12, color=tema.TEXTO_SUAVE),
+                            ft.Text(f"Menores de la Hessiana orlada: {p.menores_orlada_str}", size=12, color=tema.TEXTO_SUAVE),
                         ],
                         spacing=6,
                     ),
@@ -821,7 +878,7 @@ def build_lagrange_view(page: ft.Page, precarga=None):
         "DATOS DEL PROBLEMA",
         ft.Column(
             controls=[
-                ft.Text("Función objetivo  f(x, y)", size=12.5, color=tema.TEXTO_SUAVE),
+                ft.Text("Función objetivo  f(x₁, x₂, ...)", size=12.5, color=tema.TEXTO_SUAVE),
                 input_funcion,
                 ft.Row(
                     controls=[
@@ -921,8 +978,8 @@ def build_lagrange_view(page: ft.Page, precarga=None):
                     controls=[
                         ft.Text("Multiplicadores de Lagrange", size=20, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
                         ft.Text(
-                            "Optimiza funciones de varias variables sujetas a una restricción de igualdad, "
-                            "transformando el problema con el Lagrangiano.",
+                            "Optimiza funciones de varias variables sujetas a una o más restricciones de "
+                            "igualdad, transformando el problema con el Lagrangiano.",
                             size=13, color=tema.TEXTO_SUAVE,
                         ),
                     ],

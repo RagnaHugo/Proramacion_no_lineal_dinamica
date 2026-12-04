@@ -26,11 +26,20 @@ from logica.parser import interpretar_funcion_multivariable, interpretar_restric
 _LAMBDA = sp.Symbol("lambda")
 
 _DEFINITUD_POR_TIPO = {
+    "mínimo global": "Definido positivo",
+    "máximo global": "Definido negativo",
     "mínimo local": "Definido positivo",
     "máximo local": "Definido negativo",
     "punto silla": "Indefinido",
     "inconcluso": "Semidefinido",
 }
+
+_X_ESTRELLA = r"\mathbf{X}"  # notación del punto crítico: 𝕏* (en vez de "P_i")
+
+
+def _x_estrella(idx):
+    """LaTeX de 𝕏ᵢ* para el punto crítico i."""
+    return rf"{_X_ESTRELLA}_{{{idx}}}^{{*}}"
 
 
 def _tex(nombre):
@@ -49,11 +58,13 @@ class PuntoCriticoLagrange:
     valor_funcion_str: str
     valor_funcion_img: str
     hessiana_orlada_img: str           # Hessiana orlada evaluada en el punto
-    valores_propios_str: str           # valores propios de la Hessiana restringida al espacio tangente
-    tipo: str                          # "mínimo local", "máximo local", "punto silla", "inconcluso"
-    clasificacion: str                 # "Mínimo local", "Máximo local", "Punto silla", "Inconcluso"
+    menores_orlada_str: str            # menores de la Hessiana orlada usados para clasificar (criterio del docente)
+    tipo: str                          # "mínimo global/local", "máximo global/local", "punto silla", "inconcluso"
+    clasificacion: str                 # "Mínimo global", "Máximo local", "Punto silla", "Inconcluso", ...
     definitud: str                     # "Definido positivo" / "Definido negativo" / "Indefinido" / "Semidefinido"
     detalle_clasificacion: str         # Justificación del criterio
+    hessiana_f_img: str = ""           # Hessiana de f (no de L) evaluada en el punto
+    menores_f_imgs: list = field(default_factory=list)      # ["△_1 = det(...) = valor", ...]
     lambda_valor: object = None         # primer multiplicador (compatibilidad, 1 restricción)
     lambda_img: str = ""               # "λ = valor" (del primer/único multiplicador)
     lambdas_valores: list = field(default_factory=list)    # [valor_1, ..., valor_m]
@@ -76,6 +87,9 @@ class ResultadoLagrange:
     gradiente_lagrangiano_imgs: list = field(default_factory=list)
     sistema_imgs: list = field(default_factory=list)
     hessiana_orlada_img: str = ""
+    hessiana_f_img: str = ""            # Hessiana de f (simbólica, sin evaluar)
+    restricciones_lineales: bool = False
+    convexidad_f: str = "ninguna"        # "convexa", "concava" o "ninguna" (teorema 1.4-A)
     puntos: list = field(default_factory=list)
     mensaje: str = ""
     # Solo para 2 variables (si no, None): devuelven la imagen PNG (base64).
@@ -101,24 +115,43 @@ def _signo_latex(valor):
     return "> 0" if v > 0 else "< 0"
 
 
-def _clasificar_por_hessiana_restringida(grads_g_punto, hessiana_L_punto, n):
-    """Clasifica un punto crítico proyectando la Hessiana de L sobre el
-    espacio tangente común a todas las restricciones (los vectores v con
-    ∇g_i · v = 0 para cada restricción i).
+_EPS_MENOR = 1e-9
 
-    Esto es matemáticamente equivalente al criterio clásico de los signos
-    de los menores de la Hessiana orlada, pero evita tener que recordar una
-    convención de signos distinta para cada número de variables y
-    restricciones: alcanza con mirar si la matriz proyectada (de tamaño
-    (n-m)x(n-m), con m restricciones) es definida positiva, definida
-    negativa o indefinida.
 
-    `grads_g_punto` es una lista de gradientes (uno por restricción), cada
-    uno con n componentes, evaluados en el punto.
+def _menores_principales(matriz):
+    """Menores principales △₁, △₂, ..., △ₖ (esquina superior izquierda de
+    tamaño k × k) de una matriz cuadrada simbólica, en orden."""
+    return [sp.simplify(matriz[:k, :k].det()) for k in range(1, matriz.shape[0] + 1)]
 
-    Devuelve (tipo, clasificacion, valores_propios, detalle_texto).
+
+def _signo_numerico(valor, eps=_EPS_MENOR):
+    """+1, -1 o 0 (con tolerancia) según el signo numérico de un valor sympy."""
+    v = float(sp.N(valor))
+    if abs(v) < eps:
+        return 0
+    return 1 if v > 0 else -1
+
+
+def _tipo_convexidad(menores_f):
+    """A partir de los menores principales △ₖ de la Hessiana de f (constante,
+    f cuadrática), decide si f es convexa estricta, cóncava estricta o
+    ninguna de las dos (criterio de los signos de los menores, 1.4-A)."""
+    signos = [_signo_numerico(m) for m in menores_f]
+    if all(s > 0 for s in signos):
+        return "convexa"
+    if all(s == (-1) ** (k + 1) for k, s in enumerate(signos)):
+        return "concava"
+    return "ninguna"
+
+
+def _clasificar_por_menores_orlada(hessiana_orlada_punto, m, n):
+    """Clasifica un punto crítico con el criterio clásico de los signos de
+    los últimos n−m menores principales de la Hessiana orlada (orden
+    2m+1, 2m+2, ..., m+n): el mismo que usa el docente.
+
+    Devuelve (tipo, clasificacion, menores, detalle_texto), donde `menores`
+    es la lista de esos n−m determinantes (valores sympy, sin evaluar).
     """
-    m = len(grads_g_punto)
     if n - m < 1:
         return (
             "inconcluso", "Inconcluso", [],
@@ -127,59 +160,39 @@ def _clasificar_por_hessiana_restringida(grads_g_punto, hessiana_L_punto, n):
             "libres que analizar."
         )
 
-    jacobiano_g = sp.Matrix([list(g) for g in grads_g_punto])  # m x n
-    base_tangente = jacobiano_g.nullspace()                     # (n-m) vectores columna, n x 1 cada uno
+    menores = [
+        sp.simplify(hessiana_orlada_punto[:k, :k].det())
+        for k in range(2 * m + 1, m + n + 1)
+    ]
+    signos = [_signo_numerico(d) for d in menores]
 
-    if not base_tangente or len(base_tangente) != n - m:
+    if any(s == 0 for s in signos):
         return (
-            "inconcluso", "Inconcluso", [],
-            "Los gradientes de las restricciones no son linealmente independientes en "
-            "este punto: las restricciones no son regulares ahí y el criterio no se "
-            "puede aplicar."
+            "inconcluso", "Inconcluso", menores,
+            "Alguno de los menores de la Hessiana orlada es 0: el criterio no concluye "
+            "(se recomienda una comprobación numérica cerca del punto)."
         )
 
-    base = sp.Matrix.hstack(*base_tangente)         # n x (n-m)
-    proyectada = sp.simplify(base.T * hessiana_L_punto * base)  # (n-m) x (n-m), simétrica
-
-    eps = 1e-7
-    lista_valores = []
-    try:
-        for val, mult in proyectada.evalf().eigenvals().items():
-            c = complex(val)
-            if abs(c.imag) < 1e-7:
-                lista_valores.extend([c.real] * mult)
-    except Exception:
-        pass
-
-    autov_str = (
-        ", ".join(f"λ_{i+1} ≈ {val:.4g}" for i, val in enumerate(lista_valores))
-        if lista_valores else "No calculables analíticamente"
-    )
-
-    if len(lista_valores) != proyectada.shape[0]:
-        return ("inconcluso", "Inconcluso", lista_valores, "No se pudieron calcular todos los valores propios.")
-
-    if all(v > eps for v in lista_valores):
+    signo_esperado_min = (-1) ** m
+    if all(s == signo_esperado_min for s in signos):
         return (
-            "mínimo local", "Mínimo local", lista_valores,
-            "La Hessiana de L, restringida al espacio tangente de la restricción, es "
-            "definida positiva (todos sus valores propios son positivos) → mínimo local."
+            "mínimo local", "Mínimo local", menores,
+            f"Los {len(menores)} menores de la Hessiana orlada (de orden {2*m+1} a {m+n}) "
+            f"tienen todos el signo de (−1)^{m} → mínimo local."
         )
-    if all(v < -eps for v in lista_valores):
+
+    signo_esperado_max = [(-1) ** (m + 1 + j) for j in range(len(menores))]
+    if signos == signo_esperado_max:
         return (
-            "máximo local", "Máximo local", lista_valores,
-            "La Hessiana de L, restringida al espacio tangente de la restricción, es "
-            "definida negativa (todos sus valores propios son negativos) → máximo local."
+            "máximo local", "Máximo local", menores,
+            f"Los menores de la Hessiana orlada alternan de signo empezando por el "
+            f"signo de (−1)^{m+1} → máximo local."
         )
-    if any(v > eps for v in lista_valores) and any(v < -eps for v in lista_valores):
-        return (
-            "punto silla", "Punto silla", lista_valores,
-            "La Hessiana de L, restringida al espacio tangente de la restricción, es "
-            "indefinida (tiene valores propios de ambos signos) → punto silla."
-        )
+
     return (
-        "inconcluso", "Inconcluso", lista_valores,
-        "Al menos un valor propio de la Hessiana restringida es cero: el criterio no concluye."
+        "punto silla", "Punto silla", menores,
+        "Los menores de la Hessiana orlada no siguen el patrón de mínimo ni el de "
+        "máximo → punto de silla (no es óptimo)."
     )
 
 
@@ -245,13 +258,24 @@ def resolver_lagrange(funcion_txt, restricciones_txt, max_soluciones=50):
     gradiente_L = [sp.diff(lagrangiano, v) for v in variables]
     gradiente_lagrangiano_imgs = []
     sistema_imgs = []
-    for var, comp in zip(variables, gradiente_L):
-        comp_simplificado = sp.simplify(comp)
+    for var in variables:
+        # El LaTeX se arma a mano (no con sp.latex(sp.simplify(...))) para que
+        # los términos de f vayan siempre primero y los de cada λᵢ al final,
+        # en el orden en que los escribiría una persona — SymPy, al
+        # simplificar, puede reordenarlos como quiera.
+        df_dvar = sp.simplify(sp.diff(funcion, var))
+        partes = [sp.latex(df_dvar)] if df_dvar != 0 else []
+        for lt, g in zip(lambdas_tex, restricciones):
+            dg_dvar = sp.simplify(sp.diff(g, var))
+            if dg_dvar == 0:
+                continue
+            partes.append(rf"- {lt}\left({sp.latex(dg_dvar)}\right)")
+        lado_izq = " ".join(partes) if partes else "0"
         gradiente_lagrangiano_imgs.append(renderizar_formula(
-            rf"\frac{{\partial L}}{{\partial {sp.latex(var)}}} = {sp.latex(comp_simplificado)}"
+            rf"\frac{{\partial L}}{{\partial {sp.latex(var)}}} = {lado_izq}"
         ))
         sistema_imgs.append(renderizar_formula(
-            rf"\frac{{\partial L}}{{\partial {sp.latex(var)}}} = {sp.latex(comp_simplificado)} = 0"
+            rf"\frac{{\partial L}}{{\partial {sp.latex(var)}}} = {lado_izq} = 0"
         ))
     for lt, g in zip(lambdas_tex, restricciones):
         sistema_imgs.append(renderizar_formula(
@@ -269,6 +293,20 @@ def resolver_lagrange(funcion_txt, restricciones_txt, max_soluciones=50):
     filas_inferiores = jacobiano_g.T.row_join(hessiana_L)
     hessiana_orlada = fila_superior.col_join(filas_inferiores)
     hessiana_orlada_img = renderizar_matriz(hessiana_orlada, prefijo=r"\bar{H} = ")
+
+    # 4b. Hessiana de f (no de L): es el primer paso del criterio de
+    # clasificación del docente (1.4-A, teorema de convexidad) y se muestra
+    # siempre, aunque al final se termine usando la Hessiana orlada (1.4-B).
+    hessiana_f = sp.hessian(funcion, variables)
+    hessiana_f_img = renderizar_matriz(hessiana_f, prefijo=r"H_f = ")
+
+    restricciones_lineales = all(
+        sp.diff(g, v1, v2) == 0 for g in restricciones for v1 in variables for v2 in variables
+    )
+    hessiana_f_es_constante = not (hessiana_f.free_symbols & set(variables))
+    convexidad_f = "ninguna"
+    if hessiana_f_es_constante:
+        convexidad_f = _tipo_convexidad(_menores_principales(hessiana_f))
 
     # 5. Resolver el sistema ∇L = 0: las derivadas respecto a cada variable
     # más ∂L/∂λ_i = -g_i, que son las propias restricciones — sin estas
@@ -314,18 +352,55 @@ def resolver_lagrange(funcion_txt, restricciones_txt, max_soluciones=50):
 
         coords_variables = {v: punto_coords[v] for v in variables}
         lambdas_valores = [punto_coords[lam] for lam in lambdas]
+        x_estrella = _x_estrella(idx)
 
-        # Hessiana orlada y de L evaluadas en el punto
+        # Hessiana orlada evaluada en el punto, y su criterio de menores (1.4-B)
         hessiana_orlada_punto = hessiana_orlada.subs(punto_coords)
-        hessiana_orlada_punto_img = renderizar_matriz(hessiana_orlada_punto, prefijo=rf"\bar{{H}}(P_{{{idx}}}) = ")
-        hessiana_L_punto = hessiana_L.subs(punto_coords)
-        grads_g_punto = [
-            [sp.simplify(c.subs(coords_variables)) for c in grad_g] for grad_g in grads_g
-        ]
-
-        tipo, clasificacion, valores_propios, detalle = _clasificar_por_hessiana_restringida(
-            grads_g_punto, hessiana_L_punto, n,
+        hessiana_orlada_punto_img = renderizar_matriz(hessiana_orlada_punto, prefijo=rf"\bar{{H}}({x_estrella}) = ")
+        tipo_orlada, clasif_orlada, menores_orlada, detalle_orlada = _clasificar_por_menores_orlada(
+            hessiana_orlada_punto, m, n,
         )
+
+        # Teorema de convexidad (1.4-A): si aplica, da un resultado GLOBAL y
+        # tiene prioridad sobre la Hessiana orlada, que solo da resultados locales.
+        if restricciones_lineales and convexidad_f == "convexa":
+            tipo, clasificacion = "mínimo global", "Mínimo global"
+            detalle = (
+                "Las restricciones son lineales y f es convexa (todos los △ₖ de su Hessiana "
+                "son positivos): por el teorema de convexidad, todo punto crítico es un "
+                f"mínimo global. (Comprobación con la Hessiana orlada: {detalle_orlada})"
+            )
+        elif restricciones_lineales and convexidad_f == "concava":
+            tipo, clasificacion = "máximo global", "Máximo global"
+            detalle = (
+                "Las restricciones son lineales y f es cóncava (los △ₖ de su Hessiana "
+                "alternan de signo empezando en negativo): por el teorema de convexidad, "
+                f"todo punto crítico es un máximo global. (Comprobación con la Hessiana orlada: {detalle_orlada})"
+            )
+        else:
+            motivo = (
+                "alguna restricción no es lineal" if not restricciones_lineales
+                else "f no es convexa ni cóncava en todo su dominio"
+            )
+            tipo, clasificacion, detalle = (
+                tipo_orlada, clasif_orlada,
+                f"No se puede usar el teorema de convexidad porque {motivo}. {detalle_orlada}",
+            )
+
+        if menores_orlada:
+            menores_orlada_str = ", ".join(
+                f"menor orden {2*m+1+i} ≈ {float(sp.N(v)):.4g}" for i, v in enumerate(menores_orlada)
+            )
+        else:
+            menores_orlada_str = "No se pudieron calcular."
+
+        # Hessiana de f y sus menores △ₖ evaluados en el punto (siempre se muestran)
+        hessiana_f_punto = hessiana_f.subs(coords_variables)
+        hessiana_f_punto_img = renderizar_matriz(hessiana_f_punto, prefijo=rf"H_f({x_estrella}) = ")
+        menores_f_imgs = [
+            renderizar_formula(rf"\Delta_{{{k}}} = {sp.latex(mk)}")
+            for k, mk in enumerate(_menores_principales(hessiana_f_punto), start=1)
+        ]
 
         # Evaluar función f(P)
         valor_f = sp.simplify(funcion.subs(coords_variables))
@@ -334,7 +409,7 @@ def resolver_lagrange(funcion_txt, restricciones_txt, max_soluciones=50):
         coords_partes = [f"{v} = {coords_variables[v]}" for v in variables]
         coords_str = ", ".join(coords_partes)
         valores_coords_latex = ", ".join(sp.latex(coords_variables[v]) for v in variables)
-        coords_img = renderizar_formula(rf"P_{{{idx}}} = \left({valores_coords_latex}\right)")
+        coords_img = renderizar_formula(rf"{x_estrella} = \left({valores_coords_latex}\right)")
 
         valor_f_str = f"{nombre}({coords_str}) = {valor_f}"
         valor_f_img = renderizar_formula(
@@ -343,11 +418,6 @@ def resolver_lagrange(funcion_txt, restricciones_txt, max_soluciones=50):
         lambdas_imgs = [
             renderizar_formula(rf"{lt} = {sp.latex(lv)}") for lt, lv in zip(lambdas_tex, lambdas_valores)
         ]
-
-        if valores_propios:
-            autov_str = ", ".join(f"λ_{i+1} ≈ {val:.4g}" for i, val in enumerate(valores_propios))
-        else:
-            autov_str = "No calculables analíticamente"
 
         puntos.append(PuntoCriticoLagrange(
             indice=idx,
@@ -362,7 +432,9 @@ def resolver_lagrange(funcion_txt, restricciones_txt, max_soluciones=50):
             valor_funcion_str=valor_f_str,
             valor_funcion_img=valor_f_img,
             hessiana_orlada_img=hessiana_orlada_punto_img,
-            valores_propios_str=autov_str,
+            menores_orlada_str=menores_orlada_str,
+            hessiana_f_img=hessiana_f_punto_img,
+            menores_f_imgs=menores_f_imgs,
             tipo=tipo,
             clasificacion=clasificacion,
             definitud=_DEFINITUD_POR_TIPO.get(tipo, "Semidefinido"),
@@ -380,8 +452,10 @@ def resolver_lagrange(funcion_txt, restricciones_txt, max_soluciones=50):
             "El sistema produjo soluciones pero no se obtuvieron puntos críticos "
             "reales definidos para todas las variables."
         )
+    elif len(puntos) == 1:
+        mensaje = "Se encontró 1 punto crítico y se clasificó con éxito."
     else:
-        mensaje = f"Se encontraron {len(puntos)} punto(s) crítico(s) y se clasificaron con éxito."
+        mensaje = f"Se encontraron {len(puntos)} puntos críticos y se clasificaron con éxito."
 
     redibujar_superficie = None
     redibujar_curvas = None
@@ -416,6 +490,9 @@ def resolver_lagrange(funcion_txt, restricciones_txt, max_soluciones=50):
         gradiente_lagrangiano_imgs=gradiente_lagrangiano_imgs,
         sistema_imgs=sistema_imgs,
         hessiana_orlada_img=hessiana_orlada_img,
+        hessiana_f_img=hessiana_f_img,
+        restricciones_lineales=restricciones_lineales,
+        convexidad_f=convexidad_f,
         puntos=puntos,
         mensaje=mensaje,
         redibujar_superficie=redibujar_superficie,

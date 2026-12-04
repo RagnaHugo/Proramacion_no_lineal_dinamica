@@ -12,7 +12,8 @@ matplotlib.use("Agg")
 import numpy as np
 import sympy as sp
 from matplotlib import font_manager
-from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.cm import ScalarMappable
+from matplotlib.colors import LinearSegmentedColormap, Normalize
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
@@ -452,6 +453,91 @@ def graficar_superficie(expr, var_x, var_y, puntos, azimut=-60, elevacion=28):
         ax.view_init(elev=elevacion, azim=azimut)
         ax.set_box_aspect(None, zoom=0.88)
         _leyenda_tipos(ax, puntos, loc="upper left")
+
+    return _a_base64(fig)
+
+
+def graficar_superficie_restriccion_3v(funcion, restriccion, var_x, var_y, var_z, puntos, azimut=-60, elevacion=22):
+    """Para 3 variables con una restricción (n=3, m=1, sección 8): grafica la
+    superficie que define la restricción en el espacio (x, y, z), coloreada
+    según el valor de f en cada punto de esa superficie — así se ve dónde,
+    sobre la "cáscara" que impone la restricción, f es más alta o más baja.
+
+    Requiere poder despejar var_z de la restricción (ej. una esfera se
+    despeja como z = ±√(r² − x² − y²), y se grafican ambas ramas); si no se
+    puede, lanza una excepción — el llamador debe mostrar que la gráfica no
+    está disponible para este caso en particular.
+
+    puntos: lista de (x, y, z, tipo) con las coordenadas exactas de cada
+    punto crítico (no se recalculan a partir de x, y como la superficie).
+    """
+    ramas = sp.solve(restriccion, var_z)
+    if not ramas:
+        raise ValueError("No se pudo despejar una variable de la restricción para graficar la superficie.")
+
+    cx, cy, radio = ventana_2v([(p[0], p[1]) for p in puntos])
+    malla = np.linspace(-radio, radio, 60)
+    X, Y = np.meshgrid(cx + malla, cy + malla)
+    f_lamb = sp.lambdify((var_x, var_y, var_z), funcion, modules=["numpy"])
+
+    superficies = []
+    for rama in ramas[:2]:  # a lo sumo 2 ramas (ej. ± raíz de una esfera)
+        z_lamb = sp.lambdify((var_x, var_y), rama, modules=["numpy"])
+        Z = _evaluar_malla(z_lamb, X, Y)
+        if not np.isfinite(Z).any():
+            continue
+        with np.errstate(all="ignore"):
+            F = np.asarray(f_lamb(X, Y, Z), dtype=complex)
+            F = np.where(np.isfinite(Z), np.real(F), np.nan)
+        superficies.append((Z, F))
+
+    if not superficies:
+        raise ValueError("La restricción no tiene puntos reales en la ventana de la gráfica.")
+
+    todos_F = np.concatenate([F[np.isfinite(F)] for _, F in superficies if np.isfinite(F).any()])
+    if todos_F.size == 0:
+        f_lo, f_hi = 0.0, 1.0
+    else:
+        f_lo, f_hi = float(todos_F.min()), float(todos_F.max())
+        if f_hi - f_lo < 1e-9:
+            f_lo, f_hi = f_lo - 1.0, f_hi + 1.0
+
+    with matplotlib.rc_context(_estilo()):
+        fig = Figure(figsize=(ANCHO_FIGURA_2V, ALTO_FIGURA_2V), dpi=140)
+        fig.patch.set_facecolor(_paleta["fondo"])
+        ax = fig.add_axes([0.0, 0.02, 0.88, 0.98], projection="3d", computed_zorder=False)
+        ax.set_facecolor(_paleta["fondo"])
+        for eje in (ax.xaxis, ax.yaxis, ax.zaxis):
+            eje.set_pane_color((0, 0, 0, 0))
+            eje.line.set_color(_paleta["rejilla"])
+        ax.tick_params(labelsize=8, pad=1)
+
+        norma = Normalize(vmin=f_lo, vmax=f_hi)
+        for Z, F in superficies:
+            colores = MAPA_COLORES(norma(np.nan_to_num(F, nan=f_lo)))
+            ax.plot_surface(X, Y, Z, facecolors=colores, rstride=1, cstride=1,
+                            linewidth=0, antialiased=True, alpha=0.85, zorder=1, shade=False)
+
+        for px, py, pz, tipo in puntos:
+            ax.scatter([px], [py], [pz], s=70, color=_paleta.get(tipo, _paleta["inconcluso"]),
+                       edgecolors=_paleta["fondo"], linewidths=1.5, depthshade=False, zorder=10)
+
+        ax.set_xlim(cx - radio, cx + radio)
+        ax.set_ylim(cy - radio, cy + radio)
+        ax.set_xlabel(str(var_x), labelpad=2)
+        ax.set_ylabel(str(var_y), labelpad=2)
+        ax.set_zlabel(str(var_z), labelpad=2)
+        ax.view_init(elev=elevacion, azim=azimut)
+        ax.set_box_aspect(None, zoom=0.88)
+        _leyenda_tipos(ax, puntos, loc="upper left")
+
+        sm = ScalarMappable(cmap=MAPA_COLORES, norm=norma)
+        sm.set_array([])
+        barra_ax = fig.add_axes([0.90, 0.15, 0.03, 0.7])
+        barra = fig.colorbar(sm, cax=barra_ax)
+        barra.outline.set_visible(False)
+        barra.ax.tick_params(length=0, labelsize=8)
+        barra.set_label("f", fontsize=9)
 
     return _a_base64(fig)
 

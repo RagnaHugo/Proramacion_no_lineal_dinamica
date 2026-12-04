@@ -10,6 +10,33 @@ _TRANSFORMACIONES = standard_transformations + (
     convert_xor,                          # convierte "^" en "**"
 )
 
+# Reemplazos de caracteres que el usuario puede escribir pero que parse_expr
+# no entiende directamente (superíndices, signo menos "largo", punto medio
+# para multiplicar). Se aplican antes de parsear cualquier texto matemático.
+_REEMPLAZOS_TEXTO = {
+    "²": "^2", "³": "^3",
+    "−": "-", "–": "-",  # guion largo / en-dash, a veces se pega al copiar
+    "·": "*",
+}
+
+
+def _preprocesar_texto(texto):
+    for viejo, nuevo in _REEMPLAZOS_TEXTO.items():
+        texto = texto.replace(viejo, nuevo)
+    return texto
+
+
+def ordenar_variables(simbolos):
+    """Orden natural de variables: x, y, z primero, y luego x1, x2, ..., x10
+    (no x1, x10, x2, que es como ordenaría un sort alfabético plano)."""
+    def _clave(simbolo):
+        nombre_s = str(simbolo)
+        coincidencia = re.fullmatch(r"([A-Za-z_]+)(\d+)", nombre_s)
+        if coincidencia:
+            return (coincidencia.group(1).lower(), 0, int(coincidencia.group(2)))
+        return (nombre_s.lower(), 1, nombre_s.lower())
+    return sorted(simbolos, key=_clave)
+
 _FUNCIONES_PERMITIDAS = {
     "sqrt": sp.sqrt, "raiz": sp.sqrt,
     "ln": sp.log, "log": sp.log,
@@ -34,6 +61,7 @@ _GLOBAL_DICT_SEGURO = {
 
 
 def interpretar_funcion(entrada):
+    entrada = _preprocesar_texto(entrada)
     patron = r'^\s*([A-Za-z]\w*)\s*\(\s*([A-Za-z]\w*)\s*\)\s*=\s*(.+)$'
     match = re.match(patron, entrada)
 
@@ -41,7 +69,7 @@ def interpretar_funcion(entrada):
         raise ValueError("Formato incorrecto. Ejemplo: f(x) = x^2 + 3*x / 2")
 
     nombre = match.group(1)
-    variable = sp.Symbol(match.group(2))
+    variable = sp.Symbol(match.group(2), real=True)
     expresion_txt = match.group(3).strip()
 
     if not expresion_txt:
@@ -83,6 +111,8 @@ def interpretar_funcion_multivariable(entrada):
     """
     import re as _re
 
+    entrada = _preprocesar_texto(entrada)
+
     # Intenta el formato con nombre: f(x1, x2, ...) = expr
     patron = r'^\s*([A-Za-z]\w*)\s*\(\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*\)\s*=\s*(.+)$'
     match = _re.match(patron, entrada)
@@ -93,7 +123,7 @@ def interpretar_funcion_multivariable(entrada):
         expresion_txt = match.group(3).strip()
 
         nombres_vars = [v.strip() for v in vars_txt.split(",")]
-        variables = [sp.Symbol(v) for v in nombres_vars]
+        variables = [sp.Symbol(v, real=True) for v in nombres_vars]
     else:
         # Sin formato: intenta parsear la expresión sola y detectar variables.
         nombre = "f"
@@ -114,7 +144,7 @@ def interpretar_funcion_multivariable(entrada):
         tokens = _re.findall(r'\b[A-Za-z]\w*\b', expresion_txt)
         for t in tokens:
             if t not in _FUNCIONES_PERMITIDAS:
-                local_dict[t] = sp.Symbol(t)
+                local_dict[t] = sp.Symbol(t, real=True)
 
     try:
         funcion = parse_expr(
@@ -128,13 +158,7 @@ def interpretar_funcion_multivariable(entrada):
 
     if variables is None:
         # Detección automática de variables, ordenadas naturalmente
-        def _orden_variable(simbolo):
-            nombre_s = str(simbolo)
-            coincidencia = _re.fullmatch(r"([A-Za-z_]+)(\d+)", nombre_s)
-            if coincidencia:
-                return (coincidencia.group(1).lower(), 0, int(coincidencia.group(2)))
-            return (nombre_s.lower(), 1, nombre_s.lower())
-        variables = sorted(funcion.free_symbols, key=_orden_variable)
+        variables = ordenar_variables(funcion.free_symbols)
 
     if not funcion.free_symbols:
         raise ValueError("La función debe contener al menos una variable.")
@@ -154,18 +178,38 @@ def interpretar_restriccion(entrada, variables):
 
     Acepta varios formatos, todos equivalentes a una restricción g(x) = 0:
         x + y = 10
+        10 = x + y
         g(x, y) = x + y - 10
+        x + y - 10          (se entiende "= 0")
         x**2 + y**2 = 25
+
+    Una variable que aparece en la restricción pero no en la función es
+    válida (el llamador debe agregarla al conjunto total de variables).
 
     Devuelve la expresión g (tal que la restricción es "g = 0").
     """
-    texto = entrada.strip()
+    texto = _preprocesar_texto(entrada.strip())
     if not texto:
         raise ValueError("Ingresa una restricción.")
+
+    # Lagrange solo trabaja con igualdades: una desigualdad se rechaza con un
+    # mensaje claro en vez de intentar resolverla mal (o romper el parseo,
+    # ya que "<=" contiene un "=" y el split de más abajo la cortaría mal).
+    if re.search(r"<=|>=|[<>]", texto):
+        raise ValueError(
+            "Lagrange solo trabaja con restricciones de igualdad. Para "
+            "desigualdades se usan las condiciones de Kuhn-Tucker."
+        )
 
     local_dict = dict(_FUNCIONES_PERMITIDAS)
     for v in variables:
         local_dict[str(v)] = v
+    # Nombres que aparecen en la restricción pero no están entre las
+    # variables ya conocidas: son válidos (sección 3.4), se declaran reales
+    # igual que el resto para que no salgan soluciones complejas de más.
+    for token in re.findall(r"\b[A-Za-z]\w*\b", texto):
+        if token not in local_dict and token not in _FUNCIONES_PERMITIDAS:
+            local_dict[token] = sp.Symbol(token, real=True)
 
     def _parsear(expr_txt):
         try:
@@ -191,11 +235,9 @@ def interpretar_restriccion(entrada, variables):
     else:
         g = _parsear(texto)
 
-    extra = g.free_symbols - set(variables)
-    if extra:
+    if not g.free_symbols:
         raise ValueError(
-            "La restricción usa símbolos que no están en la función objetivo: "
-            f"{', '.join(str(s) for s in extra)}"
+            f"La restricción '{texto}' no contiene ninguna variable."
         )
 
     return g

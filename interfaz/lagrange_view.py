@@ -8,6 +8,7 @@ problema" + "Información del método") y columna derecha con pestañas
 
 import libreria_grafica_hugo as ft
 
+from logica.exportador import exportar_lagrange_docx
 from logica.graficador import ASPECTO_FIGURA_2V
 from logica.metodos.lagrange import resolver_lagrange
 
@@ -47,14 +48,29 @@ PASOS_METODO = [
 _estado_guardado = {
     "funcion": "",
     "restricciones": [""],
+    "contexto": "",
+    "objetivo": "analizar",
     "resultado": None,
+    "historial": [],
 }
+
+MAX_HISTORIAL = 8
+
+_OBJETIVOS = [
+    ("analizar", "Analizar (clasificar todo)"),
+    ("maximizar", "Maximizar f"),
+    ("minimizar", "Minimizar f"),
+]
 
 
 def _icono_lambda(size=26, color=None):
     """Ícono "λ" (no hay un .svg de Lagrange en recursos/iconos; se dibuja
     directo como texto, más simple que agregar un archivo nuevo)."""
-    return ft.Text("λ", size=size, weight=ft.FontWeight.BOLD, color=color or tema.ACENTO)
+    return ft.Container(
+        content=ft.Text("λ", size=size, weight=ft.FontWeight.BOLD, color=color or tema.ACENTO),
+        tooltip="λ (lambda) es el multiplicador de Lagrange: mide cuánto cambiaría el óptimo de f "
+                "si se relajara un poco la restricción (su \"precio sombra\").",
+    )
 
 
 def build_lagrange_view(page: ft.Page, precarga=None):
@@ -67,6 +83,8 @@ def build_lagrange_view(page: ft.Page, precarga=None):
     def _guardar_campos(e=None):
         _estado_guardado["funcion"] = input_funcion.value
         _estado_guardado["restricciones"] = [c.value for c in campos_restriccion]
+        _estado_guardado["contexto"] = campo_contexto.value
+        _estado_guardado["objetivo"] = campo_objetivo.value or "analizar"
 
     input_funcion = ft.TextField(
         hint_text="Ej: f(x, y) = x*y",
@@ -155,6 +173,33 @@ def build_lagrange_view(page: ft.Page, precarga=None):
             _nuevo_campo_restriccion(valor)
         _reconstruir_filas_restriccion()
 
+    campo_objetivo = ft.Dropdown(
+        value=_estado_guardado.get("objetivo", "analizar"),
+        options=[ft.dropdown.Option(key=clave, text=texto) for clave, texto in _OBJETIVOS],
+        bgcolor=tema.TARJETA,
+        border_color=tema.BORDE,
+        color=tema.TEXTO,
+        border_radius=10,
+        height=tema.ALTURA_CONTROL,
+        content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
+        expand=True,
+        tooltip="Maximizar/Minimizar responde directamente si f tiene ese extremo; Analizar clasifica todos los puntos.",
+        on_select=_guardar_campos,
+    )
+
+    campo_contexto = ft.TextField(
+        hint_text="Opcional: qué representan las variables y en qué unidades (ej. x = horas, y = unidades producidas)",
+        bgcolor=tema.TARJETA,
+        border_color=tema.BORDE,
+        color=tema.TEXTO,
+        border_radius=10,
+        height=tema.ALTURA_CONTROL,
+        content_padding=ft.Padding.symmetric(vertical=10, horizontal=14),
+        expand=True,
+        tooltip="Si lo llenas, la interpretación de λ al final usa estas unidades en vez de un texto genérico.",
+        on_change=_guardar_campos,
+    )
+
     campo_variables = ft.TextField(
         label="Variables (se detectan solas)",
         hint_text="Aparecen al resolver",
@@ -177,6 +222,7 @@ def build_lagrange_view(page: ft.Page, precarga=None):
         if _estado_guardado["funcion"]:
             input_funcion.value = _estado_guardado["funcion"]
         _fijar_restricciones(_estado_guardado.get("restricciones") or [""])
+    campo_contexto.value = _estado_guardado.get("contexto", "")
 
     mensaje_error = ft.Text("", size=13, color=tema.ERROR, visible=False)
 
@@ -236,6 +282,31 @@ def build_lagrange_view(page: ft.Page, precarga=None):
 
     # ---------------------------------------------------------------- PESTAÑA RESULTADO
     def _banner_estado(resultado):
+        # Si se pidió un objetivo puntual (Maximizar/Minimizar), el mensaje ya
+        # responde directamente eso (sección 5.e): se usa tal cual, en vez del
+        # genérico "se encontraron N puntos", y el color sigue si se cumplió o no.
+        if "f SÍ tiene" in resultado.mensaje or "f NO tiene" in resultado.mensaje:
+            cumplido = "f SÍ tiene" in resultado.mensaje
+            bg, borde, ic = (
+                (tema.TARJETA_VERDE, tema.VERDE, iconos.CLASIFICACION) if cumplido
+                else (tema.TARJETA_AMBAR, tema.AMBAR, iconos.IDEA)
+            )
+            return ft.Container(
+                bgcolor=bg, border=ft.Border.all(1, borde), border_radius=10, padding=ft.Padding.all(14),
+                content=ft.Row(
+                    controls=[
+                        insignia_circular(ic, borde, size=30),
+                        ft.Column(
+                            controls=[
+                                ft.Text("Objetivo cumplido" if cumplido else "Objetivo no cumplido", size=14, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
+                                ft.Text(resultado.mensaje, size=12.5, color=tema.TEXTO_SUAVE),
+                            ],
+                            spacing=1,
+                        ),
+                    ],
+                    spacing=12,
+                ),
+            )
         if resultado.puntos:
             texto = (
                 "Se ha encontrado el punto crítico y su clasificación."
@@ -458,6 +529,49 @@ def build_lagrange_view(page: ft.Page, precarga=None):
             col=COL_MITAD,
         )
 
+    def _interpretacion(resultado, punto):
+        """Texto de interpretación propio de cada caso (sección 7): distingue
+        óptimo global (teorema de convexidad) de local (Hessiana orlada), avisa
+        cuando es un punto de silla, y explica λ con las unidades del contexto
+        si el usuario las dio."""
+        textos = []
+        if "global" in punto.tipo:
+            textos.append(
+                f"Como la(s) restricción(es) son lineales y f es "
+                f"{'convexa' if resultado.convexidad_f == 'convexa' else 'cóncava'} en todo su dominio, este "
+                f"resultado es un óptimo GLOBAL (teorema de convexidad): ningún otro punto que cumpla "
+                f"la(s) restricción(es) da un valor mejor de f, no solo los puntos cercanos."
+            )
+        elif "silla" in punto.tipo:
+            textos.append(
+                "Este punto NO es un extremo de f: es un punto de silla. Cerca de él, f crece en "
+                "alguna dirección factible y decrece en otra, así que no es ni el mejor ni el peor valor."
+            )
+        else:
+            textos.append(
+                "Este resultado es un óptimo LOCAL (Hessiana orlada): es el mejor valor de f entre los "
+                "puntos cercanos que cumplen la(s) restricción(es), pero sin más información no se puede "
+                "asegurar que sea el mejor de todos los puntos factibles posibles."
+            )
+
+        contexto = (_estado_guardado.get("contexto") or "").strip()
+        for lt_img, lv in zip(punto.lambdas_imgs, punto.lambdas_valores):
+            if contexto:
+                textos.append(
+                    f"Interpretación de λ = {lv}: por cada unidad que se relaje esa restricción, el valor "
+                    f"óptimo de f cambiaría aproximadamente en {lv} (contexto: {contexto})."
+                )
+            else:
+                textos.append(
+                    f"λ = {lv} mide la sensibilidad del óptimo ante un cambio marginal en esa restricción "
+                    "(\"precio sombra\": cuánto mejoraría f si se relajara un poco el recurso limitado)."
+                )
+
+        return ft.Column(
+            controls=[ft.Text(t, size=12.5, color=tema.TEXTO_SUAVE) for t in textos],
+            spacing=6,
+        )
+
     def _conclusion(resultado):
         if not resultado.puntos:
             return None
@@ -483,20 +597,55 @@ def build_lagrange_view(page: ft.Page, precarga=None):
                                 spacing=12, wrap=True,
                             ),
                             imagen_formula(p.valor_funcion_img, height=28),
+                            ft.Container(height=4),
+                            _interpretacion(resultado, p),
                         ],
                         spacing=6, expand=True,
                     ),
                 ],
                 spacing=10,
             ),
-            col=COL_MITAD,
+            col=COL_COMPLETA,
             bgcolor=tema.AZUL_CLARO,
         )
 
+    def _boton_exportar(resultado):
+        texto_estado = ft.Text("", size=11.5, color=tema.TEXTO_SUAVE)
+
+        def on_exportar(e):
+            try:
+                ruta = exportar_lagrange_docx(resultado)
+                texto_estado.value = f"Guardado en {ruta}"
+                texto_estado.color = tema.VERDE
+            except Exception as ex:
+                texto_estado.value = f"No se pudo exportar: {ex}"
+                texto_estado.color = tema.ERROR
+            page.update()
+
+        boton = ft.TextButton(
+            content=ft.Row(
+                [icono(iconos.RESULTADO, size=14, color=tema.ACENTO), ft.Text("Exportar a Word", size=12)],
+                spacing=6, tight=True,
+            ),
+            on_click=on_exportar,
+        )
+        return ft.Row(controls=[boton, texto_estado], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True)
+
     def _pestania_resultado(resultado):
-        controles = [_banner_estado(resultado)]
+        # Sección 6: lo primero que se ve es el resumen con la respuesta final
+        # (banner + conclusión), antes de la derivación completa paso a paso
+        # — así no hace falta bajar/cambiar de pestaña para saber el resultado.
+        controles = [_banner_estado(resultado), _boton_exportar(resultado)]
 
         if resultado.puntos:
+            conclusion = _conclusion(resultado)
+            if conclusion:
+                controles.append(conclusion)
+
+            miniatura = _grafica_miniatura(resultado)
+            if miniatura:
+                controles.append(ft.ResponsiveRow(controls=[miniatura], spacing=16, run_spacing=16))
+
             varios = len(resultado.puntos) > 1
             for punto in resultado.puntos:
                 _, fondo_t = _color_de_tipo(punto.tipo)
@@ -507,24 +656,32 @@ def build_lagrange_view(page: ft.Page, precarga=None):
                     bgcolor=fondo_t if varios else None,
                 ))
 
-            fila_final = []
-            miniatura = _grafica_miniatura(resultado)
-            if miniatura:
-                fila_final.append(miniatura)
-            conclusion = _conclusion(resultado)
-            if conclusion:
-                fila_final.append(conclusion)
-            if fila_final:
-                controles.append(ft.ResponsiveRow(controls=fila_final, spacing=16, run_spacing=16))
-
         return _pagina_pestania(controles)
 
     # ---------------------------------------------------------------- PESTAÑA SOLUCIÓN
     def _pestania_solucion(resultado):
         if not resultado.puntos:
-            return _pagina_pestania([
+            tarjetas = [
                 tarjeta_resultado("SOLUCIÓN", ft.Text(resultado.mensaje, size=13, color=tema.TEXTO_SUAVE), col=COL_COMPLETA)
-            ])
+            ]
+            for p in resultado.puntos_no_regulares:
+                tarjetas.append(tarjeta_resultado(
+                    "PUNTO NO REGULAR (candidato a óptimo)",
+                    ft.Column(
+                        controls=[
+                            imagen_formula(p.coords_img, height=28),
+                            imagen_formula(p.valor_funcion_img, height=28),
+                            ft.Text(
+                                "Ahí los gradientes de las restricciones no son independientes: "
+                                "Lagrange no lo ve en el sistema ∇L = 0, pero igual puede ser el óptimo.",
+                                size=12, color=tema.TEXTO_SUAVE,
+                            ),
+                        ],
+                        spacing=6,
+                    ),
+                    col=COL_COMPLETA,
+                ))
+            return _pagina_pestania(tarjetas)
 
         tarjetas_puntos = []
         for p in resultado.puntos:
@@ -555,7 +712,11 @@ def build_lagrange_view(page: ft.Page, precarga=None):
                         ft.Text("Hessiana de f:", size=11, color=tema.TEXTO_SUAVE, weight=ft.FontWeight.BOLD),
                         imagen_formula(p.hessiana_f_img, height=50),
                         ft.Row(controls=[imagen_formula(img, height=24) for img in p.menores_f_imgs], spacing=10, wrap=True),
-                        ft.Text("Hessiana orlada evaluada:", size=11, color=tema.TEXTO_SUAVE, weight=ft.FontWeight.BOLD),
+                        ft.Container(
+                            content=ft.Text("Hessiana orlada evaluada:", size=11, color=tema.TEXTO_SUAVE, weight=ft.FontWeight.BOLD),
+                            tooltip="Hessiana de L bordeada por los gradientes de las restricciones. Sus menores "
+                                    "principales (de orden 2m+1 en adelante) dicen si el punto es mínimo, máximo o silla.",
+                        ),
                         imagen_formula(p.hessiana_orlada_img, height=60),
                         ft.Text(f"Menores de la orlada: {p.menores_orlada_str}", size=11, color=tema.TEXTO_SUAVE),
                         ft.Container(height=4),
@@ -617,6 +778,23 @@ def build_lagrange_view(page: ft.Page, precarga=None):
         ))
         for img in resultado.sistema_imgs:
             lineas.append(imagen_formula(img, height=28))
+
+        if resultado.pasos_gauss_jordan:
+            lineas.append(ft.Container(height=6))
+            lineas.append(ft.Text(
+                "El sistema es lineal: se resuelve con Gauss-Jordan, mostrando cada operación de fila "
+                "sobre la matriz aumentada [A | b] hasta llegar a la forma escalonada reducida:",
+                size=12.5, color=tema.TEXTO_SUAVE,
+            ))
+            for descripcion, imagen in resultado.pasos_gauss_jordan:
+                lineas.append(ft.Column(
+                    controls=[
+                        ft.Text(descripcion, size=11.5, color=tema.TEXTO_SUAVE),
+                        imagen_formula(imagen, height=50),
+                    ],
+                    spacing=2,
+                ))
+            lineas.append(ft.Container(height=6))
 
         if resultado.puntos:
             texto_hallazgo = (
@@ -710,17 +888,76 @@ def build_lagrange_view(page: ft.Page, precarga=None):
         else:
             lineas.append(ft.Text("No hay puntos críticos para clasificar.", size=13, color=tema.TEXTO_SUAVE))
 
+        if resultado.comparacion_sustitucion:
+            comp = resultado.comparacion_sustitucion
+            lineas.append(ft.Container(height=10))
+            lineas.append(ft.Text(
+                "Modo de estudio: comprobación por sustitución (sin Lagrange)",
+                size=14.5, weight=ft.FontWeight.BOLD, color=tema.TEXTO,
+            ))
+            lineas.append(ft.Text(
+                f"Como hay una sola restricción, se puede despejar {comp['variable_despejada']} de ella y "
+                "sustituirla en f, convirtiendo el problema en uno sin restricciones (una variable menos). "
+                "Este es un camino alternativo para comprobar el resultado, no lo que usa Lagrange:",
+                size=12.5, color=tema.TEXTO_SUAVE,
+            ))
+            lineas.append(imagen_formula(comp["despeje_img"], height=28))
+            lineas.append(imagen_formula(comp["f_sustituida_img"], height=30))
+            lineas.append(ft.Text("Puntos críticos de la función sustituida (sin restricción):", size=12.5, color=tema.TEXTO, weight=ft.FontWeight.W_500))
+            for pto in comp["puntos"]:
+                color_t, _ = _color_de_tipo(pto["tipo"])
+                lineas.append(ft.Row(
+                    controls=[
+                        imagen_formula(pto["coords_img"], height=26),
+                        insignia(pto["tipo"].upper(), color_t),
+                        imagen_formula(pto["valor_img"], height=26),
+                    ],
+                    spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True,
+                ))
+            lineas.append(ft.Text(
+                "Esto debería coincidir con los puntos que dio Lagrange (salvo la rama de la raíz elegida "
+                "al despejar, si la restricción tenía más de una).",
+                size=11.5, color=tema.TEXTO_SUAVE,
+            ))
+
         return _pagina_pestania(lineas)
 
     # ---------------------------------------------------------------- PESTAÑA GRÁFICA
     def _pestania_grafica(resultado):
+        if resultado.redibujar_superficie_3v is not None:
+            try:
+                superficie_3v = grafica_3d_rotable(page, resultado.redibujar_superficie_3v, azimut=-60, elevacion=22)
+            except Exception as ex:
+                return _pagina_pestania([
+                    tarjeta_resultado("GRÁFICA", ft.Text(f"No se pudo graficar: {ex}", color=tema.ERROR), col=COL_COMPLETA)
+                ])
+            return _pagina_pestania([
+                tarjeta_resultado(
+                    "SUPERFICIE DE LA RESTRICCIÓN, COLOREADA POR f",
+                    ft.Column(
+                        controls=[
+                            ft.Text(
+                                "Con 3 variables y 1 restricción no hay un z = f(x, y) simple para graficar; "
+                                "en cambio, se muestra la superficie que define la restricción (ej. una esfera) "
+                                "con el color indicando el valor de f en cada punto de ella.",
+                                size=12, color=tema.TEXTO_SUAVE,
+                            ),
+                            superficie_3v,
+                        ],
+                        spacing=8,
+                    ),
+                    col=COL_COMPLETA,
+                )
+            ])
+
         if resultado.redibujar_superficie is None:
             return _pagina_pestania([
                 tarjeta_resultado(
                     "GRÁFICA",
                     ft.Text(
-                        f"La gráfica está disponible para funciones de 2 variables "
-                        f"(esta tiene {len(resultado.variables)}: {resultado.variables_str}).",
+                        f"La gráfica está disponible para funciones de 2 variables, o de 3 variables con 1 "
+                        f"restricción (esta tiene {len(resultado.variables)}: {resultado.variables_str}, "
+                        f"con {len(resultado.restricciones)} restricción(es)).",
                         size=13, color=tema.TEXTO_SUAVE,
                     ),
                     col=COL_COMPLETA,
@@ -809,10 +1046,22 @@ def build_lagrange_view(page: ft.Page, precarga=None):
 
         mensaje_error.visible = False
         try:
-            resultado = resolver_lagrange(txt_funcion, txts_restricciones)
+            resultado = resolver_lagrange(txt_funcion, txts_restricciones, objetivo=campo_objetivo.value or "analizar")
             _estado_guardado["resultado"] = resultado
             campo_variables.value = resultado.variables_str
             resultado_slot.content = _construir_tabs(resultado)
+
+            entrada_historial = {
+                "funcion": txt_funcion,
+                "restricciones": list(txts_restricciones),
+                "contexto": campo_contexto.value,
+                "objetivo": campo_objetivo.value or "analizar",
+            }
+            historial = _estado_guardado["historial"]
+            historial = [h for h in historial if not (h["funcion"] == entrada_historial["funcion"] and h["restricciones"] == entrada_historial["restricciones"])]
+            historial.insert(0, entrada_historial)
+            _estado_guardado["historial"] = historial[:MAX_HISTORIAL]
+            _reconstruir_historial()
         except Exception as ex:
             _estado_guardado["resultado"] = None
             campo_variables.value = ""
@@ -823,9 +1072,13 @@ def build_lagrange_view(page: ft.Page, precarga=None):
     def on_limpiar(e=None):
         input_funcion.value = ""
         _fijar_restricciones([""])
+        campo_contexto.value = ""
+        campo_objetivo.value = "analizar"
         campo_variables.value = ""
         _estado_guardado["funcion"] = ""
         _estado_guardado["restricciones"] = [""]
+        _estado_guardado["contexto"] = ""
+        _estado_guardado["objetivo"] = "analizar"
         _estado_guardado["resultado"] = None
         mensaje_error.visible = False
         resultado_slot.content = marcador_vacio
@@ -889,6 +1142,10 @@ def build_lagrange_view(page: ft.Page, precarga=None):
                 ),
                 filas_restriccion,
                 campo_variables,
+                ft.Text("¿Qué querés hacer?", size=12.5, color=tema.TEXTO_SUAVE),
+                campo_objetivo,
+                ft.Text("Contexto de las variables (opcional)", size=12.5, color=tema.TEXTO_SUAVE),
+                campo_contexto,
                 ft.Container(height=4),
                 boton_resolver,
                 boton_limpiar,
@@ -952,9 +1209,60 @@ def build_lagrange_view(page: ft.Page, precarga=None):
         esquina=icono(iconos.INFORMACION, size=20, color=tema.MORADO),
     )
 
+    historial_lista = ft.Column(spacing=6)
+
+    def _resumen_historial(entrada):
+        restr = " ; ".join(entrada["restricciones"])
+        return f"{entrada['funcion']}   |   {restr}"
+
+    def cargar_historial(entrada):
+        def handler(e):
+            input_funcion.value = entrada["funcion"]
+            _fijar_restricciones(list(entrada["restricciones"]))
+            campo_contexto.value = entrada.get("contexto", "")
+            campo_objetivo.value = entrada.get("objetivo", "analizar")
+            _estado_guardado["funcion"] = entrada["funcion"]
+            _estado_guardado["restricciones"] = list(entrada["restricciones"])
+            _estado_guardado["contexto"] = entrada.get("contexto", "")
+            _estado_guardado["objetivo"] = entrada.get("objetivo", "analizar")
+            _estado_guardado["resultado"] = None
+            on_resolver()
+        return handler
+
+    def _reconstruir_historial():
+        filas = []
+        for entrada in _estado_guardado["historial"]:
+            filas.append(ft.Container(
+                content=ft.Text(_resumen_historial(entrada), size=11.5, color=tema.TEXTO, no_wrap=True),
+                bgcolor=tema.FONDO,
+                padding=ft.Padding.symmetric(vertical=6, horizontal=10),
+                border_radius=8,
+                ink=True,
+                tooltip="Volver a resolver este ejercicio",
+                on_click=cargar_historial(entrada),
+            ))
+        historial_lista.controls = filas
+        tarjeta_historial.visible = bool(filas)
+
+    tarjeta_historial = tarjeta_resultado(
+        "HISTORIAL",
+        ft.Column(
+            controls=[
+                ft.Text(
+                    "Últimos ejercicios resueltos en esta sesión (clic para volver a verlos):",
+                    size=12, color=tema.TEXTO_SUAVE,
+                ),
+                historial_lista,
+            ],
+            spacing=8,
+        ),
+        col=COL_COMPLETA,
+    )
+    _reconstruir_historial()
+
     columna_izquierda = ft.Container(
         col=COL_ENTRADA,
-        content=ft.Column(controls=[tarjeta_datos, tarjeta_info_metodo], spacing=16),
+        content=ft.Column(controls=[tarjeta_datos, tarjeta_info_metodo, tarjeta_historial], spacing=16),
     )
     columna_derecha = ft.Container(col=COL_TABS, content=resultado_slot)
 
